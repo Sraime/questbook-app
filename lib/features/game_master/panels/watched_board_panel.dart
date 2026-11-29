@@ -135,19 +135,22 @@ class _Board extends StatelessWidget {
                         top: token.y * height - token.size * reference / 2,
                         width: token.size * reference,
                         height: token.size * reference,
-                        child: BoardTokenView.of(
-                          token,
-                          // Le joueur regarde les pions du MJ, pas les siens.
-                          // Les illustrations sont chez tout le monde,
-                          // embarquées ou hébergées ; c'est l'achat qui décide
-                          // de ce qu'on peut poser, pas de ce qu'on peut voir.
-                          // Filtrer ici rendrait des ronds rouges là où le MJ
-                          // voit des créatures.
-                          ownedKeys: {
-                            ...purchasableBoardAssets.keys,
-                            ...hosted.keys,
-                          },
-                          hosted: hosted,
+                        child: Transform.rotate(
+                          angle: token.rotation * math.pi / 180,
+                          child: BoardTokenView.of(
+                            token,
+                            // Le joueur regarde les pions du MJ, pas les siens.
+                            // Les illustrations sont chez tout le monde,
+                            // embarquées ou hébergées ; c'est l'achat qui décide
+                            // de ce qu'on peut poser, pas de ce qu'on peut voir.
+                            // Filtrer ici rendrait des ronds rouges là où le MJ
+                            // voit des créatures.
+                            ownedKeys: {
+                              ...purchasableBoardAssets.keys,
+                              ...hosted.keys,
+                            },
+                            hosted: hosted,
+                          ),
                         ),
                       ),
                   ],

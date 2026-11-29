@@ -123,6 +123,7 @@ class BoardToken {
     required this.x,
     required this.y,
     this.size = defaultSize,
+    this.rotation = 0,
     this.assetKey,
     this.character,
   });
@@ -134,6 +135,8 @@ class BoardToken {
         x: (json['x'] as num).toDouble(),
         y: (json['y'] as num).toDouble(),
         size: (json['size'] as num?)?.toDouble() ?? defaultSize,
+        rotation:
+            normalizeRotation((json['rotation'] as num?)?.toDouble() ?? 0),
         // Absente des plateaux enregistrés avant la boutique, et c'est très
         // bien : un pion du socle se décrit entièrement par sa forme et sa
         // couleur, la clé ne sert qu'à ceux qui s'achètent.
@@ -145,6 +148,16 @@ class BoardToken {
   static const double defaultSize = 0.07;
   static const double minSize = 0.03;
   static const double maxSize = 0.45;
+
+  /// Le pas de la rotation, en degrés : assez fin pour tourner un pion vers
+  /// une porte en biais, assez gros pour que le doigt retrouve l'axe droit.
+  static const double rotationStep = 15;
+
+  /// Un angle ramené dans [0, 360).
+  static double normalizeRotation(double degrees) {
+    final turned = degrees % 360;
+    return turned < 0 ? turned + 360 : turned;
+  }
 
   final String id;
   final BoardTokenKind kind;
@@ -166,13 +179,21 @@ class BoardToken {
   final double y;
   final double size;
 
-  BoardToken copyWith({double? x, double? y, double? size}) => BoardToken(
+  /// L'orientation, en degrés dans le sens des aiguilles d'une montre, `0`
+  /// pour un pion droit. Elle voyage avec le plateau, comme la taille : ce
+  /// vers quoi un personnage se tourne fait partie de la scène.
+  final double rotation;
+
+  BoardToken copyWith({double? x, double? y, double? size, double? rotation}) =>
+      BoardToken(
         id: id,
         kind: kind,
         color: color,
         x: x ?? this.x,
         y: y ?? this.y,
         size: size ?? this.size,
+        rotation:
+            rotation == null ? this.rotation : normalizeRotation(rotation),
         assetKey: assetKey,
         character: character,
       );
@@ -184,6 +205,9 @@ class BoardToken {
         'x': x,
         'y': y,
         'size': size,
+        // Absente pour un pion droit : les plateaux d'avant la rotation
+        // restent identiques octet pour octet.
+        if (rotation != 0) 'rotation': rotation,
         if (assetKey != null) 'assetKey': assetKey,
         if (character != null) 'character': character!.toJson(),
       };

@@ -974,7 +974,7 @@ class _AssetDrawerState extends State<_AssetDrawer> {
                   ),
                   const _Hint(
                     'Fais glisser un pion sur la carte. Touche-le ensuite '
-                    'pour le redimensionner ou le retirer.',
+                    'pour le redimensionner, le faire pivoter ou le retirer.',
                   ),
                 ],
                 if (sections.isEmpty)

@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 import '../../../data/remote/remote_table.dart';
 import '../../../design_system/components/qb_icon_button.dart';
 import '../../../design_system/components/qb_reader_dialog.dart';
+import '../../../design_system/components/qb_search_field.dart';
 import '../../../design_system/tokens/colors.dart';
 import '../../../design_system/tokens/effects.dart';
 import '../../../design_system/tokens/spacing.dart';
@@ -756,8 +757,9 @@ class _AssetDrawerState extends State<_AssetDrawer> {
               QBSpace.s3,
               QBSpace.s3,
             ),
-            child: _SearchField(
+            child: QBSearchField(
               controller: _search,
+              hint: 'Rechercher un pion…',
               onChanged: (_) => setState(() {}),
             ),
           ),
@@ -824,69 +826,6 @@ class _AssetDrawerState extends State<_AssetDrawer> {
     setState(() {
       if (!_collapsed.remove(title)) _collapsed.add(title);
     });
-  }
-}
-
-class _SearchField extends StatelessWidget {
-  const _SearchField({required this.controller, required this.onChanged});
-
-  final TextEditingController controller;
-  final ValueChanged<String> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return TextField(
-      controller: controller,
-      onChanged: onChanged,
-      style: QBType.body().copyWith(
-        fontSize: QBType.sm,
-        color: QBColors.ink900,
-      ),
-      cursorColor: QBColors.ink900,
-      decoration: InputDecoration(
-        isDense: true,
-        hintText: 'Rechercher un pion…',
-        hintStyle: QBType.body().copyWith(
-          fontSize: QBType.sm,
-          color: QBColors.textPlaceholder,
-        ),
-        prefixIcon: const Icon(
-          LucideIcons.search,
-          size: 16,
-          color: QBColors.ink500,
-        ),
-        prefixIconConstraints: const BoxConstraints(minWidth: 34),
-        suffixIcon: controller.text.isEmpty
-            ? null
-            : GestureDetector(
-                onTap: () {
-                  controller.clear();
-                  onChanged('');
-                },
-                child: const Icon(
-                  LucideIcons.x,
-                  size: 16,
-                  color: QBColors.ink500,
-                ),
-              ),
-        suffixIconConstraints: const BoxConstraints(minWidth: 30),
-        filled: true,
-        fillColor: QBColors.surfaceRaised,
-        contentPadding: const EdgeInsets.symmetric(vertical: 10),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(QBRadius.sm),
-          borderSide: const BorderSide(color: QBColors.borderStrong, width: 2),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(QBRadius.sm),
-          borderSide: const BorderSide(color: QBColors.borderStrong, width: 2),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(QBRadius.sm),
-          borderSide: const BorderSide(color: QBColors.accentFocus, width: 2),
-        ),
-      ),
-    );
   }
 }
 

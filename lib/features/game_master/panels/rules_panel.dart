@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design_system/components/qb_card.dart';
+import '../../../design_system/components/qb_chip.dart';
 import '../../../design_system/tokens/colors.dart';
 import '../../../design_system/tokens/spacing.dart';
 import '../../../design_system/tokens/typography.dart';
@@ -42,7 +43,7 @@ class _RulesPanelState extends State<RulesPanel> {
             runSpacing: QBSpace.s2,
             children: [
               for (final entry in rulebookChapters)
-                _ChapterChip(
+                QBChip(
                   label: entry.title,
                   selected: entry.id == _chapterId,
                   onTap: () => setState(() => _chapterId = entry.id),
@@ -69,50 +70,6 @@ class _RulesPanelState extends State<RulesPanel> {
                 ),
         ),
       ],
-    );
-  }
-}
-
-class _ChapterChip extends StatelessWidget {
-  const _ChapterChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      selected: selected,
-      button: true,
-      child: GestureDetector(
-        onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: QBSpace.s4,
-            vertical: QBSpace.s2,
-          ),
-          decoration: BoxDecoration(
-            color: selected ? QBColors.leather700 : QBColors.paper200,
-            border: Border.all(color: QBColors.borderStrong, width: 2),
-            borderRadius: BorderRadius.circular(QBRadius.full),
-          ),
-          child: Text(
-            label,
-            style: QBType.game().copyWith(
-              fontWeight: QBType.weightSemibold,
-              fontSize: 11,
-              letterSpacing: 11 * QBType.trackingWide,
-              color: selected ? QBColors.paper50 : QBColors.leather800,
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

@@ -163,6 +163,55 @@ class RemoteShopItemDetail extends RemoteShopItem {
   final List<RemoteBundleEntry> contents;
 }
 
+/// Les rayons de la boutique, dans l'ordre ou ils s'affichent. `featured`
+/// rassemble ce qu'un administrateur a mis a la une, toutes natures
+/// confondues ; les autres sont une nature d'article.
+enum ShopCategory {
+  featured('featured', 'À la une'),
+  token('token', 'Pions'),
+  scenario('scenario', 'Scénarios'),
+  map('map', 'Cartes'),
+  bundle('bundle', 'Bundles');
+
+  const ShopCategory(this.wire, this.label);
+
+  final String wire;
+  final String label;
+
+  /// La une se parcourt, elle ne se fouille pas.
+  bool get searchable => this != featured;
+}
+
+/// Une page d'un rayon. `nextOffset` est nul une fois le rayon epuise.
+class ShopPage {
+  const ShopPage({
+    required this.items,
+    required this.total,
+    required this.nextOffset,
+  });
+
+  factory ShopPage.fromJson(Map<String, dynamic> json) {
+    final items = json['items'];
+    return ShopPage(
+      items: items is List
+          ? items
+                .whereType<Map>()
+                .map(
+                  (entry) =>
+                      RemoteShopItem.fromJson(entry.cast<String, dynamic>()),
+                )
+                .toList(growable: false)
+          : const <RemoteShopItem>[],
+      total: (json['total'] as num?)?.toInt() ?? 0,
+      nextOffset: (json['nextOffset'] as num?)?.toInt(),
+    );
+  }
+
+  final List<RemoteShopItem> items;
+  final int total;
+  final int? nextOffset;
+}
+
 /// Ce que rend un coupon : l'article qu'il donne, desormais possede.
 class RedeemedCoupon {
   const RedeemedCoupon({required this.item, required this.alreadyOwned});

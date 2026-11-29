@@ -1254,6 +1254,11 @@ montrent chacune à sa manière plutôt que de leur imposer un compromis.
 
 **Pions** : une grille de vignettes, trois par ligne au minimum. Un pion se
 reconnaît à son dessin, et son nom suffit — la description attend sa page.
+Les cartes suivent la même grille. Aucune vignette ne dit « Asset » ni
+« Carte » : le rayon l'a déjà dit. C'est la page de l'article qui porte
+« Asset » et sa nature — Carte, Personnage, Effet ou Environnement —, lue par
+`shopAssetKindLabel` dans les catalogues hébergés, ou dans celui de l'app pour
+le Grand Ancien.
 
 **Scénarios** : une liste pleine largeur, où chaque rangée porte le titre, le
 prix et trois lignes de ce dont le scénario parle. On n'achète pas un scénario

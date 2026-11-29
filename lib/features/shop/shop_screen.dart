@@ -559,15 +559,6 @@ class _ItemTile extends ConsumerWidget {
                 child: ShopArtwork.of(item),
               ),
               const SizedBox(height: QBSpace.s2),
-              Text(
-                shopItemTypeLabel(ref, item.type, item.assetKey),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: QBType.mono().copyWith(
-                  fontSize: QBType.xs,
-                  color: QBColors.textMuted,
-                ),
-              ),
               _TileTitle(item.title),
               const SizedBox(height: QBSpace.s1),
               // Possédé l'emporte sur le prix : ce qu'il coûtait n'intéresse

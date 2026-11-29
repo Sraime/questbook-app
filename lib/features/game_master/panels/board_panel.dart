@@ -68,7 +68,7 @@ class _BoardPanelState extends ConsumerState<BoardPanel> {
 
   late final _tokens = ValueNotifier<List<BoardToken>>(widget.initialTokens);
   final _selectedId = ValueNotifier<String?>(null);
-  final _resizing = ValueNotifier<bool>(false);
+  final _adjusting = ValueNotifier<_Adjust?>(null);
 
   /// L'identifiant seul, résolu à chaque dessin : une carte achetée peut
   /// arriver après l'ouverture du plateau, avec la liste des cartes hébergées.
@@ -83,7 +83,7 @@ class _BoardPanelState extends ConsumerState<BoardPanel> {
   void dispose() {
     _tokens.dispose();
     _selectedId.dispose();
-    _resizing.dispose();
+    _adjusting.dispose();
     super.dispose();
   }
 
@@ -91,8 +91,11 @@ class _BoardPanelState extends ConsumerState<BoardPanel> {
 
   void _select(String? id) {
     _selectedId.value = id;
-    if (id == null) _resizing.value = false;
+    if (id == null) _adjusting.value = null;
   }
+
+  void _toggleAdjust(_Adjust mode) =>
+      _adjusting.value = _adjusting.value == mode ? null : mode;
 
   void _drop(BoardAsset asset, Offset globalTopLeft) {
     final box = _boardKey.currentContext?.findRenderObject() as RenderBox?;
@@ -265,12 +268,12 @@ class _BoardPanelState extends ConsumerState<BoardPanel> {
                       hosted: hosted,
                       tokens: _tokens,
                       selectedId: _selectedId,
-                      resizing: _resizing,
+                      adjusting: _adjusting,
                       onSelect: _select,
                       onChanged: _update,
                       onCommit: _persist,
                       onRemove: _remove,
-                      onToggleResize: () => _resizing.value = !_resizing.value,
+                      onToggleAdjust: _toggleAdjust,
                       onDrop: _drop,
                       onOpenCharacter: _openCharacter,
                     ),
@@ -392,12 +395,12 @@ class _Board extends StatelessWidget {
     required this.hosted,
     required this.tokens,
     required this.selectedId,
-    required this.resizing,
+    required this.adjusting,
     required this.onSelect,
     required this.onChanged,
     required this.onCommit,
     required this.onRemove,
-    required this.onToggleResize,
+    required this.onToggleAdjust,
     required this.onDrop,
     required this.onOpenCharacter,
   });
@@ -412,12 +415,12 @@ class _Board extends StatelessWidget {
   final Map<String, BoardAsset> hosted;
   final ValueListenable<List<BoardToken>> tokens;
   final ValueListenable<String?> selectedId;
-  final ValueListenable<bool> resizing;
+  final ValueListenable<_Adjust?> adjusting;
   final ValueChanged<String?> onSelect;
   final ValueChanged<BoardToken> onChanged;
   final VoidCallback onCommit;
   final ValueChanged<String> onRemove;
-  final VoidCallback onToggleResize;
+  final ValueChanged<_Adjust> onToggleAdjust;
   final void Function(BoardAsset asset, Offset globalTopLeft) onDrop;
   final ValueChanged<BoardCharacterLink> onOpenCharacter;
 
@@ -445,7 +448,7 @@ class _Board extends StatelessWidget {
               // pions restent des enfants directs de cette pile : les isoler
               // dans une pile à eux leur faisait perdre le toucher.
               child: ListenableBuilder(
-                listenable: Listenable.merge([tokens, selectedId, resizing]),
+                listenable: Listenable.merge([tokens, selectedId, adjusting]),
                 builder: (context, _) {
                   final selected = selectedId.value;
                   return Stack(
@@ -474,12 +477,13 @@ class _Board extends StatelessWidget {
                           boardHeight: height,
                           reference: reference,
                           selected: token.id == selected,
-                          resizing: resizing.value && token.id == selected,
+                          adjust:
+                              token.id == selected ? adjusting.value : null,
                           onSelect: () => onSelect(token.id),
                           onChanged: onChanged,
                           onCommit: onCommit,
                           onRemove: () => onRemove(token.id),
-                          onToggleResize: onToggleResize,
+                          onToggleAdjust: onToggleAdjust,
                           onOpenCharacter: switch (token.character) {
                             final link? => () => onOpenCharacter(link),
                             null => null,
@@ -497,6 +501,9 @@ class _Board extends StatelessWidget {
   }
 }
 
+/// Ce que les poignées d'un pion sélectionné modifient.
+enum _Adjust { resize, rotate }
+
 class _PlacedToken extends StatelessWidget {
   const _PlacedToken({
     required this.token,
@@ -506,17 +513,21 @@ class _PlacedToken extends StatelessWidget {
     required this.boardHeight,
     required this.reference,
     required this.selected,
-    required this.resizing,
+    required this.adjust,
     required this.onSelect,
     required this.onChanged,
     required this.onCommit,
     required this.onRemove,
-    required this.onToggleResize,
+    required this.onToggleAdjust,
     this.onOpenCharacter,
   });
 
   static const double _handleSide = 18;
   static const double _actionsHeight = 40;
+  static const double _rotationHandleSide = 28;
+
+  /// Écart entre le bord du pion et le centre de la poignée de rotation.
+  static const double _rotationReach = 26;
 
   final BoardToken token;
   final Set<String> ownedKeys;
@@ -528,12 +539,15 @@ class _PlacedToken extends StatelessWidget {
   /// qu'il garde ses proportions quelle que soit la fenêtre.
   final double reference;
   final bool selected;
-  final bool resizing;
+
+  /// Le mode de ce pion, `null` s'il n'est pas sélectionné ou s'il se
+  /// contente de se déplacer.
+  final _Adjust? adjust;
   final VoidCallback onSelect;
   final ValueChanged<BoardToken> onChanged;
   final VoidCallback onCommit;
   final VoidCallback onRemove;
-  final VoidCallback onToggleResize;
+  final ValueChanged<_Adjust> onToggleAdjust;
 
   /// Présent pour un pion lié à un personnage : la barre gagne alors un
   /// bouton qui ouvre sa fiche.
@@ -564,31 +578,44 @@ class _PlacedToken extends StatelessWidget {
               ),
             ),
             onPanEnd: (_) => onCommit(),
-            child: BoardTokenView.of(
-              token,
-              selected: selected,
-              ownedKeys: ownedKeys,
-              hosted: hosted,
+            child: Transform.rotate(
+              angle: token.rotation * math.pi / 180,
+              child: BoardTokenView.of(
+                token,
+                selected: selected,
+                ownedKeys: ownedKeys,
+                hosted: hosted,
+              ),
             ),
           ),
         ),
         if (selected) ..._actions(side, left, top),
-        if (resizing) ..._handles(side, left, top),
+        if (adjust == _Adjust.resize) ..._handles(side, left, top),
+        if (adjust == _Adjust.rotate) _rotationHandle(side, left, top),
       ],
     );
   }
 
-  List<Widget> _actions(double side, double left, double top) {
-    // Au-dessus du pion, sauf s'il touche le haut de la carte : la barre
-    // passe alors dessous plutôt que de sortir du cadre.
+  /// Au-dessus du pion, sauf s'il touche le haut de la carte : la barre
+  /// passe alors dessous plutôt que de sortir du cadre.
+  Rect _actionsRect(double side, double left, double top) {
     final above = top - _actionsHeight - 6;
-    final y = above >= 0 ? above : top + side + 6;
-    final width = onOpenCharacter == null ? 80.0 : 112.0;
+    final width = onOpenCharacter == null ? 112.0 : 144.0;
+    return Rect.fromLTWH(
+      (left + side / 2 - width / 2).clamp(0.0, boardWidth - width),
+      above >= 0 ? above : top + side + 6,
+      width,
+      _actionsHeight,
+    );
+  }
+
+  List<Widget> _actions(double side, double left, double top) {
+    final rect = _actionsRect(side, left, top);
 
     return [
       Positioned(
-        left: (left + side / 2 - width / 2).clamp(0.0, boardWidth - width),
-        top: y,
+        left: rect.left,
+        top: rect.top,
         child: Container(
           padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(
@@ -617,14 +644,32 @@ class _PlacedToken extends StatelessWidget {
                 icon: Icon(
                   LucideIcons.scaling,
                   size: 14,
-                  color: resizing ? QBColors.ink900 : QBColors.paper100,
+                  color: adjust == _Adjust.resize
+                      ? QBColors.ink900
+                      : QBColors.paper100,
                 ),
                 label: 'Redimensionner le pion',
                 size: 28,
-                variant: resizing
+                variant: adjust == _Adjust.resize
                     ? QBIconButtonVariant.outline
                     : QBIconButtonVariant.solid,
-                onPressed: onToggleResize,
+                onPressed: () => onToggleAdjust(_Adjust.resize),
+              ),
+              const SizedBox(width: 4),
+              QBIconButton(
+                icon: Icon(
+                  LucideIcons.rotateCw,
+                  size: 14,
+                  color: adjust == _Adjust.rotate
+                      ? QBColors.ink900
+                      : QBColors.paper100,
+                ),
+                label: 'Faire pivoter le pion',
+                size: 28,
+                variant: adjust == _Adjust.rotate
+                    ? QBIconButtonVariant.outline
+                    : QBIconButtonVariant.solid,
+                onPressed: () => onToggleAdjust(_Adjust.rotate),
               ),
               const SizedBox(width: 4),
               QBIconButton(
@@ -682,6 +727,143 @@ class _PlacedToken extends StatelessWidget {
           ),
         ),
     ];
+  }
+
+  Widget _rotationHandle(double side, double left, double top) =>
+      _RotationHandle(
+        token: token,
+        centre: Offset(left + side / 2, top + side / 2),
+        radius: side / 2 + _rotationReach,
+        board: Size(boardWidth, boardHeight),
+        avoid: _actionsRect(side, left, top),
+        onChanged: onChanged,
+        onCommit: onCommit,
+      );
+}
+
+/// La poignée qu'on fait tourner autour d'un pion pour l'orienter.
+///
+/// Elle tourne avec lui, mais part du côté où elle reste touchable : hors de
+/// la carte, elle ne recevrait plus le doigt, et sous la barre d'actions,
+/// on ne la verrait pas.
+class _RotationHandle extends StatefulWidget {
+  const _RotationHandle({
+    required this.token,
+    required this.centre,
+    required this.radius,
+    required this.board,
+    required this.avoid,
+    required this.onChanged,
+    required this.onCommit,
+  });
+
+  final BoardToken token;
+  final Offset centre;
+  final double radius;
+  final Size board;
+  final Rect avoid;
+  final ValueChanged<BoardToken> onChanged;
+  final VoidCallback onCommit;
+
+  @override
+  State<_RotationHandle> createState() => _RotationHandleState();
+}
+
+class _RotationHandleState extends State<_RotationHandle> {
+  /// Les côtés essayés, par rapport à l'orientation du pion : dessous
+  /// d'abord, la barre d'actions étant le plus souvent au-dessus.
+  static const _sides = [180.0, 90.0, 270.0, 0.0];
+  static const double _side = _PlacedToken._rotationHandleSide;
+
+  /// Le côté retenu, figé le temps d'un geste : sans cela, la poignée
+  /// pourrait sauter de l'autre côté sous le doigt.
+  double? _draggedSide;
+
+  /// Le doigt, en coordonnées de la carte.
+  Offset _pointer = Offset.zero;
+  double _startAngle = 0;
+  double _startRotation = 0;
+
+  Offset _at(double degrees) {
+    final radians = degrees * math.pi / 180;
+    return widget.centre +
+        Offset(math.sin(radians), -math.cos(radians)) * widget.radius;
+  }
+
+  bool _reachable(Offset centre) {
+    final box = Rect.fromCenter(center: centre, width: _side, height: _side);
+    return box.left >= 0 &&
+        box.top >= 0 &&
+        box.right <= widget.board.width &&
+        box.bottom <= widget.board.height &&
+        !box.overlaps(widget.avoid);
+  }
+
+  double get _restingSide {
+    for (final side in _sides) {
+      if (_reachable(_at(side + widget.token.rotation))) return side;
+    }
+    return _sides.first;
+  }
+
+  /// L'angle du point vu depuis le centre du pion, `0` vers le haut, dans le
+  /// sens des aiguilles d'une montre comme [BoardToken.rotation].
+  double _angleOf(Offset point) {
+    final d = point - widget.centre;
+    return math.atan2(d.dx, -d.dy) * 180 / math.pi;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final side = _draggedSide ?? _restingSide;
+    final centre = _at(side + widget.token.rotation);
+    final topLeft = centre - const Offset(_side / 2, _side / 2);
+
+    return Positioned(
+      left: topLeft.dx,
+      top: topLeft.dy,
+      width: _side,
+      height: _side,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onPanStart: (details) {
+          _draggedSide = side;
+          _pointer = topLeft + details.localPosition;
+          _startAngle = _angleOf(_pointer);
+          _startRotation = widget.token.rotation;
+        },
+        onPanUpdate: (details) {
+          // Le déplacement s'additionne plutôt que de relire la position :
+          // celle-ci reste rapportée à l'endroit où était la poignée quand
+          // le doigt s'est posé.
+          _pointer += details.delta;
+          const step = BoardToken.rotationStep;
+          final raw = _startRotation + _angleOf(_pointer) - _startAngle;
+          final next =
+              BoardToken.normalizeRotation((raw / step).round() * step);
+          if (next != widget.token.rotation) {
+            widget.onChanged(widget.token.copyWith(rotation: next));
+          }
+        },
+        onPanEnd: (_) {
+          setState(() => _draggedSide = null);
+          widget.onCommit();
+        },
+        onPanCancel: () => setState(() => _draggedSide = null),
+        child: Container(
+          decoration: BoxDecoration(
+            color: QBColors.gold500,
+            shape: BoxShape.circle,
+            border: Border.all(color: QBColors.leather900, width: 2),
+          ),
+          child: const Icon(
+            LucideIcons.rotateCw,
+            size: 14,
+            color: QBColors.ink900,
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -792,7 +974,7 @@ class _AssetDrawerState extends State<_AssetDrawer> {
                   ),
                   const _Hint(
                     'Fais glisser un pion sur la carte. Touche-le ensuite '
-                    'pour le redimensionner ou le retirer.',
+                    'pour le redimensionner, le faire pivoter ou le retirer.',
                   ),
                 ],
                 if (sections.isEmpty)

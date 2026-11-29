@@ -29,6 +29,39 @@ void main() {
     expect(relu.single.size, BoardToken.defaultSize);
   });
 
+  test('l’orientation d’un pion survit à l’enregistrement', () {
+    final relu = BoardToken.decode(
+      BoardToken.encode([pion.copyWith(rotation: 135)]),
+    );
+
+    expect(relu.single.rotation, 135);
+  });
+
+  test('un pion droit s’enregistre comme avant la rotation', () {
+    expect(pion.toJson().containsKey('rotation'), isFalse);
+    expect(pion.copyWith(rotation: 360).toJson().containsKey('rotation'),
+        isFalse);
+  });
+
+  test('un plateau d’avant la rotation se relit avec des pions droits', () {
+    final relu = BoardToken.decode('[{"id":"t1","kind":"character",'
+        '"color":"red","x":0.1,"y":0.1}]');
+
+    expect(relu.single.rotation, 0);
+  });
+
+  test('un angle se ramène entre 0 et 360 degrés', () {
+    expect(pion.copyWith(rotation: -15).rotation, 345);
+    expect(pion.copyWith(rotation: 405).rotation, 45);
+    expect(
+      BoardToken.decode('[{"id":"t1","kind":"character","color":"red",'
+              '"x":0.1,"y":0.1,"rotation":-90}]')
+          .single
+          .rotation,
+      270,
+    );
+  });
+
   test('un pion écrit par une version future ne vide pas le plateau', () {
     final relu = BoardToken.decode('[{"id":"t1","kind":"hologramme",'
         '"color":"mauve","x":0.1,"y":0.1}]');
@@ -52,6 +85,7 @@ void main() {
 
     expect(deplace.id, pion.id);
     expect(deplace.size, pion.size);
+    expect(deplace.rotation, pion.rotation);
     expect(deplace.x, 0.8);
     expect(deplace.y, 0.2);
   });

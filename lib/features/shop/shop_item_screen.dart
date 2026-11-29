@@ -90,8 +90,13 @@ class _ArticleState extends ConsumerState<_Article> {
         const SizedBox(height: QBSpace.s3),
         Row(
           children: [
-            QBTag(label: shopItemTypeLabel(ref, item.type, item.assetKey)),
+            QBTag(label: item.type.label),
             const SizedBox(width: QBSpace.s2),
+            if (item.type == ShopItemType.asset)
+              if (shopAssetKindLabel(ref, item.assetKey) case final kind?) ...[
+                QBTag(label: kind),
+                const SizedBox(width: QBSpace.s2),
+              ],
             if (item.owned)
               const QBBadge(label: 'Possédé', tone: QBTone.success)
             else
@@ -307,11 +312,8 @@ class _BundleContents extends ConsumerWidget {
                       Text(
                         entry.isScenario
                             ? 'Scénario'
-                            : shopItemTypeLabel(
-                                ref,
-                                ShopItemType.asset,
-                                entry.assetKey,
-                              ),
+                            : shopAssetKindLabel(ref, entry.assetKey) ??
+                                ShopItemType.asset.label,
                         style: QBType.mono().copyWith(
                           fontSize: QBType.xs,
                           color: QBColors.textMuted,

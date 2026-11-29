@@ -296,13 +296,15 @@ void main() {
     return api;
   }
 
-  testWidgets('a card shows the picture, title, type and price — no more',
+  testWidgets('a card shows the picture, title and price — no more',
       (tester) async {
     await pumpShop(tester, items: [_item()]);
 
     expect(find.text('Le Grand Ancien'), findsOneWidget);
-    expect(find.text('Asset'), findsOneWidget);
     expect(find.text('0 €'), findsOneWidget);
+    // Le rayon dit déjà ce qu'on regarde : la nature attend la page.
+    expect(find.text('Asset'), findsNothing);
+    expect(find.text('Personnage'), findsNothing);
     // La description appartient à la page de l'article, où il y a la place
     // de la lire.
     expect(find.textContaining('emblème'), findsNothing);
@@ -767,5 +769,18 @@ void main() {
 
     expect(find.textContaining('parmi tes assets'), findsOneWidget);
     expect(find.widgetWithText(QBButton, 'Télécharger'), findsNothing);
+  });
+
+  testWidgets('la page d’un pion dit que c’est un asset, et de quelle nature',
+      (tester) async {
+    await pumpShop(
+      tester,
+      items: [_item(owned: true)],
+      at: '/boutique/item-1',
+    );
+
+    expect(find.text('Asset'), findsOneWidget);
+    expect(find.text('Personnage'), findsOneWidget);
+    expect(find.text('Possédé'), findsOneWidget);
   });
 }

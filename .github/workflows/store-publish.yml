@@ -253,6 +253,11 @@ jobs:
           issuer-id: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           api-key-id: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           api-private-key: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+          # Attendre le traitement d'Apple prend souvent plus de vingt minutes,
+          # la duree de vie du jeton cree avant l'envoi : le sondage finissait
+          # sur un 401 apres un envoi reussi (1.45.0+67). Rien ici ne sert de
+          # l'attente : ni groupes, ni notes de version.
+          wait-for-processing: 'false'
 
       - name: Clean up keychain and signing files
         if: always()

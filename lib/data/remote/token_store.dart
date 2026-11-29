@@ -71,6 +71,7 @@ class TokenStore {
         // de serveur à qui le dire.
         'termsAcceptedAt': user.termsAcceptedAt?.toIso8601String(),
         'legalChanges': [for (final document in user.legalChanges) document.wire],
+        'needsDisplayName': user.needsDisplayName,
       }),
     );
   }

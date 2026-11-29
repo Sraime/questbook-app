@@ -7,19 +7,99 @@ import '../../assets/providers/hosted_assets_provider.dart';
 import '../../assets/providers/owned_assets_provider.dart';
 import '../../scenarios/providers/scenario_providers.dart';
 
-/// The whole catalogue, owned articles included — a shop that hid what you
-/// have not bought would have nothing to sell.
+/// Ce que l'ecran de la boutique montre : un rayon, et ce qu'on y cherche.
+typedef ShopShelfQuery = ({ShopCategory category, String query});
+
+/// Les pages d'un rayon deja descendues, mises bout a bout.
+class ShopShelf {
+  const ShopShelf({
+    required this.items,
+    required this.total,
+    required this.nextOffset,
+    this.loadingMore = false,
+    this.moreFailed = false,
+  });
+
+  final List<RemoteShopItem> items;
+  final int total;
+  final int? nextOffset;
+  final bool loadingMore;
+
+  /// La page suivante n'a pas pu descendre : l'ecran propose de reessayer
+  /// plutot que de laisser croire que le rayon s'arrete la.
+  final bool moreFailed;
+
+  bool get hasMore => nextOffset != null;
+
+  ShopShelf copyWith({bool? loadingMore, bool? moreFailed}) => ShopShelf(
+    items: items,
+    total: total,
+    nextOffset: nextOffset,
+    loadingMore: loadingMore ?? this.loadingMore,
+    moreFailed: moreFailed ?? this.moreFailed,
+  );
+}
+
+/// Un rayon de la boutique, page par page, articles possedes compris — une
+/// boutique qui cacherait ce qu'on a deja n'aurait rien a vendre.
 ///
-/// Not cached for offline reading, unlike tables and scenarios: there is
-/// nothing to do here without a network, since buying is a write. The offline
-/// banner and the disabled button say so on their own.
-final shopCatalogueProvider = FutureProvider<List<RemoteShopItem>>((ref) async {
-  // Refetched when the account changes: `owned` belongs to a person, and a
-  // catalogue left over from the previous session would offer articles
-  // already held, or withhold ones that are not.
-  ref.watch(authControllerProvider.select((auth) => auth.value?.id));
-  return ref.watch(shopApiProvider).list();
-});
+/// Rien n'est garde pour le hors-ligne, contrairement aux tables et aux
+/// scenarios : sans reseau il n'y a rien a faire ici, obtenir etant une
+/// ecriture. Le bandeau hors ligne et le bouton grise le disent d'eux-memes.
+final shopShelfProvider = AsyncNotifierProvider.autoDispose
+    .family<ShopShelfController, ShopShelf, ShopShelfQuery>(
+      ShopShelfController.new,
+    );
+
+class ShopShelfController extends AsyncNotifier<ShopShelf> {
+  ShopShelfController(this.shelf);
+
+  final ShopShelfQuery shelf;
+
+  @override
+  Future<ShopShelf> build() async {
+    // Relu quand le compte change : `owned` appartient a quelqu'un, et le
+    // rayon de la session precedente offrirait ce qui est deja possede.
+    ref.watch(authControllerProvider.select((auth) => auth.value?.id));
+    final page = await ref
+        .watch(shopApiProvider)
+        .browse(shelf.category, query: shelf.query);
+    return ShopShelf(
+      items: page.items,
+      total: page.total,
+      nextOffset: page.nextOffset,
+    );
+  }
+
+  /// Ajoute la page suivante. Sans effet tant qu'une autre descend, ou une
+  /// fois le rayon epuise : le defilement en demande plusieurs d'affilee.
+  Future<void> loadMore() async {
+    final current = state.value;
+    if (current == null || !current.hasMore || current.loadingMore) return;
+
+    state = AsyncData(current.copyWith(loadingMore: true, moreFailed: false));
+    try {
+      final page = await ref
+          .read(shopApiProvider)
+          .browse(
+            shelf.category,
+            query: shelf.query,
+            offset: current.nextOffset!,
+          );
+      if (!ref.mounted) return;
+      state = AsyncData(
+        ShopShelf(
+          items: [...current.items, ...page.items],
+          total: page.total,
+          nextOffset: page.nextOffset,
+        ),
+      );
+    } on ApiException {
+      if (!ref.mounted) return;
+      state = AsyncData(current.copyWith(loadingMore: false, moreFailed: true));
+    }
+  }
+}
 
 final shopItemProvider =
     FutureProvider.family<RemoteShopItemDetail, String>((ref, id) async {
@@ -50,10 +130,13 @@ final shopCoverProvider =
 /// backoffice pendant que l'app tournait doit avoir son image et son rayon
 /// dans la boutique, sans relancer. C'est la source qu'on invalide, pas une
 /// de ses vues, qui ne ferait que relire l'ancienne liste.
-Future<void> refreshShop(WidgetRef ref) async {
-  ref.invalidate(shopCatalogueProvider);
+///
+/// Le rayon repart de sa premiere page : un article ajoute ou retire
+/// decalerait sinon tout ce qui suit.
+Future<void> refreshShop(WidgetRef ref, ShopShelfQuery shelf) async {
+  ref.invalidate(shopShelfProvider);
   ref.invalidate(hostedDownloadsProvider);
-  await ref.read(shopCatalogueProvider.future);
+  await ref.read(shopShelfProvider(shelf).future);
 }
 
 /// Buys the article and returns it owned.
@@ -78,7 +161,7 @@ Future<RedeemedCoupon> redeemCoupon(WidgetRef ref, String code) async {
 }
 
 void _acquired(WidgetRef ref, String id) {
-  ref.invalidate(shopCatalogueProvider);
+  ref.invalidate(shopShelfProvider);
   ref.invalidate(shopItemProvider(id));
   ref.invalidate(ownedAssetKeysProvider);
   ref.invalidate(hostedDownloadsProvider);

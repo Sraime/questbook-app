@@ -76,6 +76,15 @@ Ce projet est développé sur **Windows / PowerShell**. Pièges rencontrés :
   agent peut lire d'un coup — la réduire (≈ 420 px de large) avec
   `System.Drawing`.
 
+- **Ne pas lancer `dart format` sur un fichier existant.** Le dépôt n'est
+  pas au style « tall » du formateur actuel, et une seule passe réécrit des
+  dizaines de lignes qu'on n'a pas touchées : sur la carte des rayons de la
+  boutique, `board_panel.dart` montrait 232 lignes changées pour 5 écrites,
+  et la revue devenait illisible. Formater les fichiers neufs, et écrire les
+  modifications d'un fichier existant dans le style qui l'entoure. La CI ne
+  vérifie pas le formatage. `git diff --stat` dit tout de suite si une passe
+  a débordé.
+
 ## Secrets — ne jamais committer, ne jamais afficher en clair
 
 - `.secrets/` (keystore de release, mots de passe, tokens) et

@@ -12,6 +12,7 @@ import 'package:questbook/data/remote/api_client.dart';
 import 'package:questbook/data/remote/api_exception.dart';
 import 'package:questbook/data/remote/asset_api.dart';
 import 'package:questbook/data/remote/auth_tokens.dart';
+import 'package:questbook/data/remote/remote_shop_item.dart';
 import 'package:questbook/data/remote/shop_api.dart';
 import 'package:questbook/data/remote/token_store.dart';
 import 'package:questbook/features/assets/providers/hosted_assets_provider.dart';
@@ -79,6 +80,15 @@ class _FakeAssetApi extends AssetApi {
 
 class _FakeShopApi extends ShopApi {
   _FakeShopApi() : super(ApiClient('http://127.0.0.1:1', TokenStore()));
+
+  @override
+  Future<ShopPage> browse(
+    ShopCategory category, {
+    String query = '',
+    int offset = 0,
+    int limit = ShopApi.pageSize,
+  }) async =>
+      const ShopPage(items: [], total: 0, nextOffset: null);
 
   @override
   Future<dynamic> listRaw() async => {
@@ -235,7 +245,10 @@ void main() {
         ),
       );
 
-      await refreshShop(captured);
+      await refreshShop(
+        captured,
+        (category: ShopCategory.featured, query: ''),
+      );
       final maps = await container.read(hostedMapsProvider.future);
 
       // Inconnue, elle se rangeait parmi les pions, sans image.

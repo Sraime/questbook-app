@@ -52,6 +52,12 @@ class _SessionFormState extends ConsumerState<SessionForm> {
   late DateTime _startsAt = widget.existing?.startsAt ?? _defaultStart();
   late String? _scenarioId;
 
+  /// La séance passée que celle-ci poursuit, à la création seulement. Lue une
+  /// fois, à l'ouverture : celle qu'on propose d'emblée est la plus récente,
+  /// parce que c'est presque toujours elle qu'on veut continuer.
+  RemoteGameSession? _continues;
+  bool _continuesPicked = false;
+
   bool _busy = false;
   String? _error;
 
@@ -145,7 +151,10 @@ class _SessionFormState extends ConsumerState<SessionForm> {
           description: description.isEmpty ? null : description,
           startsAt: _startsAt,
           location: location,
-          scenarioId: _scenarioId,
+          // Une suite joue le scénario de sa suite : le serveur le reprend,
+          // et en refuserait un autre.
+          scenarioId: _continues == null ? _scenarioId : null,
+          continuesSessionId: _continues?.id,
         );
       } else {
         // Only what actually changed goes out: a needless `startsAt` would
@@ -199,10 +208,32 @@ class _SessionFormState extends ConsumerState<SessionForm> {
 
   @override
   Widget build(BuildContext context) {
+    final sessions =
+        ref.watch(tableDetailProvider(widget.tableId)).value?.sessions ??
+            const <RemoteGameSession>[];
+    final existing = widget.existing;
+    final candidates =
+        existing == null ? continuableSessions(sessions) : const <RemoteGameSession>[];
+    if (!_continuesPicked && candidates.isNotEmpty) {
+      _continuesPicked = true;
+      _continues = candidates.first;
+    }
+    final continues = _continues;
+    final sharesScenario = existing != null &&
+        sessions.any((s) => s.seriesId == existing.seriesId && s.id != existing.id);
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (candidates.isNotEmpty) ...[
+          _ContinuationPicker(
+            candidates: candidates,
+            selected: continues,
+            onChanged: (session) => setState(() => _continues = session),
+          ),
+          const SizedBox(height: QBSpace.s3),
+        ],
         QBInput(
           label: 'Titre',
           controller: _title,
@@ -239,11 +270,22 @@ class _SessionFormState extends ConsumerState<SessionForm> {
           ],
         ),
         const SizedBox(height: QBSpace.s3),
-        _ScenarioPicker(
-          selectedId: _scenarioId,
-          linkedTitle: widget.existing?.scenario?.title,
-          onChanged: (id) => setState(() => _scenarioId = id),
-        ),
+        if (continues == null)
+          _ScenarioPicker(
+            selectedId: _scenarioId,
+            linkedTitle: existing?.scenario?.title,
+            onChanged: (id) => setState(() => _scenarioId = id),
+            hint: sharesScenario
+                ? 'Il change aussi pour les séances qu’elle poursuit ou qui la poursuivent.'
+                : null,
+          )
+        else
+          _Hint(
+            continues.scenario == null
+                ? 'Elle reprend PNJ, indices, plateau et notes de « ${continues.title} ».'
+                : 'Elle reprend le scénario « ${continues.scenario!.title} », '
+                    'avec PNJ, indices, plateau et notes de « ${continues.title} ».',
+          ),
         const SizedBox(height: QBSpace.s3),
         QBInput(
           label: 'Description',
@@ -274,16 +316,89 @@ class _SessionFormState extends ConsumerState<SessionForm> {
   }
 }
 
+/// Les séances qu'une nouvelle peut poursuivre, la plus récente d'abord : une
+/// par suite, sa dernière soirée qui a eu lieu. Annulées et à venir n'en sont
+/// pas — les unes n'ont rien joué, les autres rien encore.
+List<RemoteGameSession> continuableSessions(
+  List<RemoteGameSession> sessions, {
+  DateTime? now,
+}) {
+  final at = now ?? DateTime.now();
+  final latest = <String, RemoteGameSession>{};
+  for (final session in sessions) {
+    if (session.isCancelled || session.startsAt.isAfter(at)) continue;
+    final known = latest[session.seriesId];
+    if (known == null || session.startsAt.isAfter(known.startsAt)) {
+      latest[session.seriesId] = session;
+    }
+  }
+  return latest.values.toList()
+    ..sort((a, b) => b.startsAt.compareTo(a.startsAt));
+}
+
+class _ContinuationPicker extends StatelessWidget {
+  const _ContinuationPicker({
+    required this.candidates,
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final List<RemoteGameSession> candidates;
+  final RemoteGameSession? selected;
+  final ValueChanged<RemoteGameSession?> onChanged;
+
+  static const _fresh = 'Non, une nouvelle histoire';
+
+  @override
+  Widget build(BuildContext context) {
+    final byLabel = <String, RemoteGameSession>{
+      for (final session in candidates)
+        '${session.title} · ${formatShortDate(session.startsAt)}': session,
+    };
+    final value = byLabel.entries
+            .where((entry) => entry.value.id == selected?.id)
+            .firstOrNull
+            ?.key ??
+        _fresh;
+
+    return QBSelect(
+      label: 'Suite de',
+      value: value,
+      options: [...byLabel.keys, _fresh],
+      onChanged: (picked) => onChanged(byLabel[picked]),
+    );
+  }
+}
+
+class _Hint extends StatelessWidget {
+  const _Hint(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      text,
+      style: QBType.body().copyWith(
+        fontSize: QBType.xs,
+        color: QBColors.textMuted,
+      ),
+    );
+  }
+}
+
 class _ScenarioPicker extends ConsumerWidget {
   const _ScenarioPicker({
     required this.selectedId,
     required this.linkedTitle,
     required this.onChanged,
+    this.hint,
   });
 
   final String? selectedId;
   final String? linkedTitle;
   final ValueChanged<String?> onChanged;
+  final String? hint;
 
   static const _none = 'Aucun';
 
@@ -323,14 +438,14 @@ class _ScenarioPicker extends ConsumerWidget {
             onChanged(byTitle[picked]);
           },
         ),
+        if (hint != null) ...[
+          const SizedBox(height: 6),
+          _Hint(hint!),
+        ],
         if (downloaded.isEmpty) ...[
           const SizedBox(height: 6),
-          Text(
+          const _Hint(
             'Télécharge un scénario dans l’onglet Scénarios pour l’attacher ici.',
-            style: QBType.body().copyWith(
-              fontSize: QBType.xs,
-              color: QBColors.textMuted,
-            ),
           ),
         ],
       ],

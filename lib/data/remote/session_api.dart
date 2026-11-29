@@ -44,6 +44,7 @@ class SessionApi {
     required DateTime startsAt,
     required String location,
     String? scenarioId,
+    String? continuesSessionId,
   }) {
     return _client.send(
       (dio) => dio.post<dynamic>(
@@ -54,6 +55,7 @@ class SessionApi {
           'startsAt': startsAt.toUtc().toIso8601String(),
           'location': location,
           'scenarioId': ?scenarioId,
+          'continuesSessionId': ?continuesSessionId,
         },
       ),
       parse: _parseSession,

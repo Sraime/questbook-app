@@ -86,6 +86,10 @@ class QBInput extends StatelessWidget {
           ),
           decoration: InputDecoration(
             hintText: placeholder,
+            hintStyle: QBType.body().copyWith(
+              fontSize: QBType.base,
+              color: QBColors.textPlaceholder,
+            ),
             filled: true,
             fillColor: QBColors.surfaceRaised,
             contentPadding:

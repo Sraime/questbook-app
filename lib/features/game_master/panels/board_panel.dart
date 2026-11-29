@@ -848,7 +848,7 @@ class _SearchField extends StatelessWidget {
         hintText: 'Rechercher un pion…',
         hintStyle: QBType.body().copyWith(
           fontSize: QBType.sm,
-          color: QBColors.textMuted,
+          color: QBColors.textPlaceholder,
         ),
         prefixIcon: const Icon(
           LucideIcons.search,

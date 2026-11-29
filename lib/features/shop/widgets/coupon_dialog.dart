@@ -87,7 +87,7 @@ class _CouponFormState extends ConsumerState<_CouponForm> {
         QBInput(
           label: 'Code du coupon',
           controller: _controller,
-          placeholder: 'Ex. : NOEL-2026',
+          placeholder: 'XXXXXX',
           textCapitalization: TextCapitalization.characters,
           autocorrect: false,
           textInputAction: TextInputAction.done,

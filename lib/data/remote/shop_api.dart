@@ -10,8 +10,8 @@ class ShopApi {
 
   final ApiClient _client;
 
-  Future<List<RemoteShopItem>> list() async => parseList(await listRaw());
-
+  /// Tout le catalogue d'un coup, possede ou non. L'ecran de la boutique lit
+  /// [browse] ; cette liste sert a savoir quels pions un compte peut poser.
   Future<dynamic> listRaw() {
     return _client.send(
       (dio) => dio.get<dynamic>('/shop/items'),
@@ -27,6 +27,32 @@ class ShopApi {
         .map((entry) => RemoteShopItem.fromJson(entry.cast<String, dynamic>()))
         .toList(growable: false);
   }
+
+  /// Une page d'un rayon, filtree sur le titre. `query` est ignore sur la
+  /// une, comme le fait le serveur.
+  Future<ShopPage> browse(
+    ShopCategory category, {
+    String query = '',
+    int offset = 0,
+    int limit = pageSize,
+  }) {
+    return _client.send(
+      (dio) => dio.get<dynamic>(
+        '/shop/catalogue',
+        queryParameters: {
+          'category': category.wire,
+          if (category.searchable && query.isNotEmpty) 'q': query,
+          'offset': offset,
+          'limit': limit,
+        },
+      ),
+      parse: (data) => ShopPage.fromJson((data as Map).cast<String, dynamic>()),
+    );
+  }
+
+  /// Huit rangees de trois vignettes : de quoi depasser l'ecran d'un
+  /// telephone, donc declencher la page suivante en defilant.
+  static const pageSize = 24;
 
   Future<RemoteShopItemDetail> get(String id) {
     return _client.send(
@@ -54,6 +80,17 @@ class ShopApi {
     return _client.send(
       (dio) => dio.post<dynamic>('/shop/items/$id/purchase'),
       parse: (data) => RemoteShopItemDetail.fromJson(
+        (data as Map).cast<String, dynamic>(),
+      ),
+    );
+  }
+
+  /// Echange un code contre l'article qu'il donne. Le serveur refuse un code
+  /// inconnu, expire ou epuise avec un message pret a afficher.
+  Future<RedeemedCoupon> redeemCoupon(String code) {
+    return _client.send(
+      (dio) => dio.post<dynamic>('/shop/coupons/redeem', data: {'code': code}),
+      parse: (data) => RedeemedCoupon.fromJson(
         (data as Map).cast<String, dynamic>(),
       ),
     );

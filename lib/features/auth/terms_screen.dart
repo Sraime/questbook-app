@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../app/remote_providers.dart';
 import '../../config/legal_links.dart';
 import '../../data/remote/api_exception.dart';
+import '../../data/remote/auth_tokens.dart';
 import '../../design_system/components/qb_button.dart';
 import '../../design_system/components/qb_card.dart';
 import '../../design_system/components/qb_page_background.dart';
@@ -18,6 +19,10 @@ import '../../design_system/tokens/typography.dart';
 /// pour un compte, et c'est au compte que le serveur attache la date. Les
 /// comptes créés avant leur publication le croisent donc à leur prochain
 /// lancement — personne n'a signé pour eux.
+///
+/// Il revient quand l'un des deux textes change : le serveur remet alors
+/// l'accord à nul, et `restoreSession` relit le profil à chaque lancement.
+/// L'écran dit ce qui a changé plutôt que de tout représenter comme neuf.
 ///
 /// L'écran résume, il ne recopie pas. Le texte qui fait foi est sur le
 /// serveur : deux versions d'une clause divergent, et corriger celle de l'app
@@ -67,6 +72,11 @@ class _TermsScreenState extends ConsumerState<TermsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final changes =
+        ref.watch(authControllerProvider).value?.legalChanges ?? const {};
+    final termsChanged = changes.contains(LegalDocument.terms);
+    final privacyChanged = changes.contains(LegalDocument.privacy);
+
     return Scaffold(
       body: QBPageBackground(
         child: SafeArea(
@@ -80,7 +90,7 @@ class _TermsScreenState extends ConsumerState<TermsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      'Avant de t’asseoir',
+                      changes.isEmpty ? 'Avant de t’asseoir' : 'Ce qui a changé',
                       style: QBType.game().copyWith(
                         fontWeight: QBType.weightBold,
                         fontSize: 22,
@@ -88,6 +98,36 @@ class _TermsScreenState extends ConsumerState<TermsScreen> {
                       ),
                     ),
                     const SizedBox(height: QBSpace.s3),
+                    // Un compte qui a déjà dit oui ne relit pas tout comme
+                    // s'il arrivait : on lui dit d'abord ce qu'on lui
+                    // redemande, et pourquoi l'app s'arrête là.
+                    if (changes.isNotEmpty) ...[
+                      Text(
+                        switch ((termsChanged, privacyChanged)) {
+                          (true, true) =>
+                            'Les conditions d’utilisation et la politique de '
+                                'confidentialité ont changé.',
+                          (true, false) =>
+                            'Les conditions d’utilisation ont changé.',
+                          _ => 'La politique de confidentialité a changé.',
+                        },
+                        style: QBType.body().copyWith(
+                          fontSize: QBType.sm,
+                          fontWeight: QBType.weightSemibold,
+                          color: QBColors.ink900,
+                        ),
+                      ),
+                      const SizedBox(height: QBSpace.s2),
+                      Text(
+                        'Prends le temps de lire la nouvelle version : pour '
+                        'continuer à jouer, il faut l’accepter.',
+                        style: QBType.body().copyWith(
+                          fontSize: QBType.sm,
+                          color: QBColors.textBody,
+                        ),
+                      ),
+                      const SizedBox(height: QBSpace.s3),
+                    ],
                     Text(
                       'Questbook se joue à plusieurs : ce que tu écris — ton '
                       'pseudo, tes tables, tes séances, tes investigateurs — '
@@ -122,12 +162,16 @@ class _TermsScreenState extends ConsumerState<TermsScreen> {
                     ),
                     const SizedBox(height: QBSpace.s4),
                     _LegalLink(
-                      label: 'Lire les conditions d’utilisation',
+                      label: termsChanged
+                          ? 'Lire les nouvelles conditions d’utilisation'
+                          : 'Lire les conditions d’utilisation',
                       onPressed: () => _open(LegalLinks.terms),
                     ),
                     const SizedBox(height: QBSpace.s2),
                     _LegalLink(
-                      label: 'Lire la politique de confidentialité',
+                      label: privacyChanged
+                          ? 'Lire la nouvelle politique de confidentialité'
+                          : 'Lire la politique de confidentialité',
                       onPressed: () => _open(LegalLinks.privacy),
                     ),
                     if (_error case final message?) ...[

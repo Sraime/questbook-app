@@ -9,16 +9,30 @@ import '../../data/remote/remote_shop_item.dart';
 import '../../design_system/tokens/colors.dart';
 import '../../design_system/tokens/spacing.dart';
 import '../assets/providers/hosted_assets_provider.dart';
+import '../game_master/models/board_catalog.dart';
+import '../game_master/models/board_token.dart';
 import 'providers/shop_providers.dart';
 
-/// What an article is, as its tag says it.
+/// The nature of the asset an article sells, as the reader names it.
 ///
-/// An `asset` article does not say whether it sells a token or a map; the
-/// hosted catalogue does. A map reads « Carte » rather than the generic
-/// « Asset », and stays « Asset » until that catalogue has answered.
-String shopItemTypeLabel(WidgetRef ref, ShopItemType type, String? assetKey) {
-  final maps = ref.watch(hostedMapsProvider).value ?? const {};
-  return maps.containsKey(assetKey) ? 'Carte' : type.label;
+/// An `asset` article does not say what it sells; the hosted catalogues do,
+/// and the bundled one for the tokens drawn into the app. `null` until they
+/// have answered, or for a key none of them knows: better no tag than a
+/// wrong one.
+String? shopAssetKindLabel(WidgetRef ref, String? assetKey) {
+  if (assetKey == null) return null;
+  if (ref.watch(hostedMapsProvider).value?.containsKey(assetKey) ?? false) {
+    return 'Carte';
+  }
+  final kind = (ref.watch(hostedAssetsProvider).value?[assetKey] ??
+          purchasableBoardAssets[assetKey])
+      ?.kind;
+  return switch (kind) {
+    BoardTokenKind.character => 'Personnage',
+    BoardTokenKind.environment => 'Environnement',
+    BoardTokenKind.effect => 'Effet',
+    _ => null,
+  };
 }
 
 /// The picture of an article.

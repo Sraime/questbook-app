@@ -63,7 +63,7 @@ Questbook est une application Flutter de compagnon de jeu de rôle sur table : c
 > Le MJ n'est pas un participant : il anime la séance, il n'a donc rien à confirmer et n'apparaît pas parmi les joueurs attendus.
 - **Écran de la séance (`/tables/:id/sessions/:sessionId/mj`)** : la route est celle du mode MJ, et les joueurs la partagent — c'est le siège, lu sur la table, qui décide de ce qu'on y voit. Pour le maître du jeu, sept volets, dans un rail à gauche sur tablette et dans une barre d'onglets sur téléphone, **ouvert sur le premier** : **Détails** (les champs de la session, un bouton pour enregistrer, un autre pour l'annuler), **Plateau** (un fond de carte à choisir, un tiroir de pions nommés — repliables par rayon et cherchables — à faire glisser dessus, puis à déplacer, redimensionner ou retirer), **Personnages** (les **Investigateurs** des joueurs qui viennent, puis les **PNJ** que le MJ prépare pour cette séance — le volet garde son nom parce qu'il tient les deux), **Règles** (le même contenu que `/regles`, déplié), **Scénario** (le document téléchargé, rattaché à la session), **Indices** (ce qu'il prépare pour le partager, et à qui) et **Notes** (un carnet libre). Voir [Mode MJ](#mode-mj-tablette-et-téléphone).
 - **Assets (`/assets`, depuis le menu du burger)** : la vitrine des cartes et des pions qu'un MJ peut poser sur un plateau — les cartes en tête, offertes ou achetées, puis les pions rangés par rayon (Personnages, Environnement, Effets, Zones) — les pions achetés en boutique s'y rangent avec les autres, d'après leur nature, et non dans une rubrique à part. Le tiroir du mode MJ montre exactement les mêmes, mais seulement une fois la session ouverte : on ne pouvait pas savoir avant de s'asseoir à la table ce qu'on aurait sous la main. Les deux écrans lisent `boardCatalogueProvider` (`features/assets/providers/owned_assets_provider.dart`) et ne redéclarent rien — un pion ajouté au socle ou acheté en boutique apparaît des deux côtés sans qu'on y pense, et des tests l'exigent. Voir [Les pions achetés](#les-pions-achetés).
-- **Boutique (`/boutique`)** : le catalogue en entier, possédé ou non — une boutique qui cacherait ce qu'on n'a pas acheté n'aurait rien à vendre. Trois rayons, **Cartes**, **Pions** et **Scénarios** ; les deux premiers en grille, le dernier en liste. Un article déjà détenu porte « Possédé » à la place de son prix — ce qu'il coûtait n'intéresse plus personne une fois qu'il est à vous. Voir [Les deux rayons de la boutique](#les-deux-rayons-de-la-boutique).
+- **Boutique (`/boutique`)** : elle s'ouvre sur **À la une**, les articles qu'un administrateur a épinglés depuis le backoffice. Des pastilles mènent aux autres rayons — **Pions**, **Scénarios**, **Cartes**, **Bundles** — où un champ cherche dans les titres, et chaque rayon se charge page par page. Possédé ou non, tout y figure : une boutique qui cacherait ce qu'on n'a pas acheté n'aurait rien à vendre. Pions et cartes en grille, scénarios et bundles en liste. Un article déjà détenu porte « Possédé » à la place de son prix — ce qu'il coûtait n'intéresse plus personne une fois qu'il est à vous. Voir [Les rayons de la boutique](#les-rayons-de-la-boutique).
 - **Notifications (`/notifications`)** : historique des invitations, sessions et réponses. Doublé de notifications push (Firebase Cloud Messaging).
 - **Profil (`/profil`)** : le compte connecté, son pseudo et l'état de la synchronisation. Le pseudo est la seule chose qui s'y modifie — l'adresse et la photo appartiennent à Google, et le serveur a cessé de recopier le nom Google à chaque connexion pour ne pas défaire ce choix. Tout en bas, et nulle part ailleurs, la suppression du compte : voir [Supprimer son compte](#supprimer-son-compte).
 - **Livre de règle (`/regles`)** : les cinq chapitres de l'écran du gardien (Tests, Combat, Santé, Folie, Poursuites), en sommaire puis en chapitre.
@@ -1223,14 +1223,42 @@ exactement ce que ses joueurs ne doivent pas savoir. `GET /sessions/:id` ne les
 renvoie pas, il faut les demander — il n'y a donc pas de vue joueur à concevoir
 ni à oublier de protéger.
 
-### Les deux rayons de la boutique
+### Les rayons de la boutique
 
-Le catalogue tient deux natures d'articles qui ne se jugent pas de la même
-façon, et `_Catalogue` (`features/shop/shop_screen.dart`) les sépare plutôt
-que de leur imposer un compromis.
+L'écran ne lit plus le catalogue entier mais **un rayon à la fois**, par
+`GET /shop/catalogue` : `shopShelfProvider`
+(`features/shop/providers/shop_providers.dart`) en tient les pages déjà
+descendues, une instance par couple rayon et recherche. La suivante se
+demande quand il reste moins de 400 points à faire défiler, et un bouton
+« Voir plus » prend le relais quand la première page tient dans l'écran,
+sur une tablette. Rafraîchir, obtenir ou utiliser un coupon repartent de la
+première page : un article ajouté décalerait sinon tout ce qui suit.
+
+- **À la une** est le rayon d'ouverture. Ce qui y figure est choisi au
+  backoffice, case « À la une » d'un asset, d'un bundle ou d'un scénario.
+  Il n'a pas de champ de recherche : il se parcourt, il ne se fouille pas.
+- **Pions, Scénarios, Cartes, Bundles** sont une nature d'article. Le champ
+  de recherche y filtre le titre après 300 ms sans frappe, sans tenir compte
+  des accents — le serveur s'en charge. La recherche survit au passage par
+  la une, qui l'ignore.
+- C'est le serveur qui distingue une carte d'un pion, par la nature de
+  l'asset hébergé. L'écran ne recoupe plus avec `hostedMapsProvider`, sauf
+  sur la une, qui garde ses sections.
+
+`/shop/items` n'a pas disparu : `ownedAssetKeysProvider` y lit les pions
+qu'un compte peut poser, et il lui faut tout, sans pagination.
+
+Le catalogue tient des natures d'articles qui ne se jugent pas de la même
+façon, et `_Shelf` comme `_Catalogue` (`features/shop/shop_screen.dart`) les
+montrent chacune à sa manière plutôt que de leur imposer un compromis.
 
 **Pions** : une grille de vignettes, trois par ligne au minimum. Un pion se
 reconnaît à son dessin, et son nom suffit — la description attend sa page.
+Les cartes suivent la même grille. Aucune vignette ne dit « Asset » ni
+« Carte » : le rayon l'a déjà dit. C'est la page de l'article qui porte
+« Asset » et sa nature — Carte, Personnage, Effet ou Environnement —, lue par
+`shopAssetKindLabel` dans les catalogues hébergés, ou dans celui de l'app pour
+le Grand Ancien.
 
 **Scénarios** : une liste pleine largeur, où chaque rangée porte le titre, le
 prix et trois lignes de ce dont le scénario parle. On n'achète pas un scénario
@@ -1264,6 +1292,28 @@ n'illustre se rend en glyphe plutôt qu'en colis : `scroll` donne un parchemin
 aux scénarios (`shop_artwork.dart`).
 C'est le repli, pas une illustration — le jour où les scénarios auront des
 couvertures, elles se déclarent là.
+
+#### Les coupons
+
+Le ticket à droite du titre « Boutique » ouvre `showCouponDialog`
+(`features/shop/widgets/coupon_dialog.dart`). Le joueur y tape un code créé au
+backoffice ; `redeemCoupon` l'échange contre l'article qu'il donne, avec les
+mêmes invalidations qu'un achat, puis la modale se ferme. Un toast le dit et
+**l'article s'ouvre aussitôt** : c'est là qu'on télécharge un scénario, ou
+qu'on découvre ce qu'un bundle contenait.
+
+- **Un refus reste dans la modale**, avec le message du serveur tel quel
+  (« Ce coupon a expiré. », code inconnu, coupon épuisé ou désactivé) : le
+  joueur peut corriger sa saisie sans tout rouvrir.
+- **Un article déjà possédé n'est pas une erreur** : le serveur répond
+  `alreadyOwned`, rien n'est dépensé, et l'app ouvre l'article avec « Tu
+  possèdes déjà… ».
+- **Hors ligne, le ticket est grisé**, comme « Obtenir » : échanger un code
+  est une écriture.
+
+Le champ passe en majuscules et sans correction automatique, ce que
+`QBInput` sait faire depuis (`textCapitalization`, `autocorrect`). Le
+serveur compare de toute façon en majuscules, espaces retirés.
 
 ### Signaler un contenu
 
@@ -1339,6 +1389,17 @@ comptes qui existaient avant la publication des conditions les croisent à
 leur prochain démarrage, personne n'ayant signé pour eux. Le seul autre
 chemin depuis cet écran est de se déconnecter ; sans lui, refuser
 reviendrait à devoir désinstaller.
+
+**Quand un texte change, l'écran revient.** Le serveur retient les versions
+que chaque compte a acceptées, et remet `termsAcceptedAt` à nul dès qu'il en
+publie une nouvelle (voir « Publier une nouvelle version d'un texte » dans le
+README de `questbook-back`). Rien à faire côté app : `restoreSession` relit
+le profil à chaque lancement, et `AuthGate` fait le reste. Le champ
+`legalChanges` du profil dit en plus lesquels ont changé, si bien que
+l'écran s'ouvre sur **Ce qui a changé** au lieu de tout présenter comme
+neuf, et que le lien du texte concerné annonce une nouvelle version. Les
+versions de l'app antérieures à ce champ redemandent aussi, avec leur écran
+d'accueil habituel.
 
 Le texte qui fait foi n'est **pas embarqué** : `lib/config/legal_links.dart`
 ouvre les pages servies par Caddy, `/conditions-utilisation` et

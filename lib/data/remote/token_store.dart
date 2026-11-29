@@ -70,6 +70,7 @@ class TokenStore {
         // un consentement déjà donné — et rien n'y serait acceptable, faute
         // de serveur à qui le dire.
         'termsAcceptedAt': user.termsAcceptedAt?.toIso8601String(),
+        'legalChanges': [for (final document in user.legalChanges) document.wire],
       }),
     );
   }

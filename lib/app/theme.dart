@@ -20,6 +20,10 @@ ThemeData buildQuestbookTheme() {
       displayColor: QBColors.textStrong,
       fontFamily: QBType.body().fontFamily,
     ),
+    // For the text fields that do not go through `QBInput`.
+    inputDecorationTheme: const InputDecorationThemeData(
+      hintStyle: TextStyle(color: QBColors.textPlaceholder),
+    ),
     tooltipTheme: const TooltipThemeData(
       decoration: BoxDecoration(color: QBColors.ink900),
     ),

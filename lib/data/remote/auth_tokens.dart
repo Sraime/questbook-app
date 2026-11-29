@@ -15,6 +15,7 @@ class AuthUser {
     this.displayName,
     this.pictureUrl,
     this.termsAcceptedAt,
+    this.legalChanges = const {},
   });
 
   factory AuthUser.fromJson(Map<String, dynamic> json) => AuthUser(
@@ -25,6 +26,10 @@ class AuthUser {
         termsAcceptedAt: switch (json['termsAcceptedAt']) {
           final String at => DateTime.parse(at),
           _ => null,
+        },
+        legalChanges: {
+          for (final wire in json['legalChanges'] as List? ?? const [])
+            ?LegalDocument.fromWire(wire),
         },
       );
 
@@ -44,6 +49,12 @@ class AuthUser {
   /// pas ici : sans compte, il n'y a rien à faire accepter.
   bool get hasAcceptedTerms => termsAcceptedAt != null;
 
+  /// Les textes qui ont changé depuis le dernier accord du compte : le
+  /// serveur remet alors [termsAcceptedAt] à nul, et l'écran de consentement
+  /// dit ce qu'il redemande. Vide pour un compte qui n'a encore rien
+  /// accepté.
+  final Set<LegalDocument> legalChanges;
+
   /// What the UI shows: the display name, falling back to the part of the
   /// email before the `@`, then to the server's own word for a nameless
   /// player.
@@ -51,6 +62,25 @@ class AuthUser {
     if (displayName?.trim().isNotEmpty == true) return displayName!;
     if (email case final address?) return address.split('@').first;
     return 'Joueur';
+  }
+}
+
+/// Les deux textes qu'un compte accepte pour jouer.
+enum LegalDocument {
+  terms('terms'),
+  privacy('privacy');
+
+  const LegalDocument(this.wire);
+
+  final String wire;
+
+  /// `null` pour un texte que cette version ne connaît pas encore : il ne
+  /// doit pas empêcher de lire les autres.
+  static LegalDocument? fromWire(Object? value) {
+    for (final document in values) {
+      if (document.wire == value) return document;
+    }
+    return null;
   }
 }
 

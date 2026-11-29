@@ -82,6 +82,10 @@ abstract final class QBColors {
   static const textBody = ink800;
   static const textStrong = ink900;
   static const textMuted = ink500;
+
+  /// Lighter than anything typed: a placeholder in the colour of an answer
+  /// reads as a field already filled in.
+  static const textPlaceholder = ink300;
   static const textInverse = paper50;
   static const textLink = arcane600;
   static const textLinkHover = arcane700;

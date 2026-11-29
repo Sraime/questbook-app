@@ -11,6 +11,9 @@ import 'package:questbook/data/remote/remote_scenario.dart';
 import 'package:questbook/data/remote/remote_shop_item.dart';
 import 'package:questbook/data/remote/shop_api.dart';
 import 'package:questbook/design_system/components/qb_button.dart';
+import 'package:questbook/design_system/components/qb_chip.dart';
+import 'package:questbook/design_system/components/qb_icon_button.dart';
+import 'package:questbook/design_system/components/qb_search_field.dart';
 import 'package:questbook/features/scenarios/providers/scenario_providers.dart';
 import 'package:questbook/features/tables/providers/table_providers.dart';
 import 'package:questbook/features/shop/shop_item_screen.dart';
@@ -25,8 +28,50 @@ class _FakeShopApi implements ShopApi {
   int purchases = 0;
   ApiException? failPurchaseWith;
 
+  /// Ce qui est a la une. Tout, faute de mieux : la plupart des tests parlent
+  /// de l'article, pas du rayon ou il se trouve.
+  Set<String>? pinned;
+
+  /// Les cles d'asset que le serveur sait etre des cartes.
+  Set<String> mapKeys = {};
+
+  final browsed = <({ShopCategory category, String query, int offset})>[];
+
   @override
-  Future<List<RemoteShopItem>> list() async => _items;
+  Future<ShopPage> browse(
+    ShopCategory category, {
+    String query = '',
+    int offset = 0,
+    int limit = ShopApi.pageSize,
+  }) async {
+    browsed.add((category: category, query: query, offset: offset));
+    bool isMap(RemoteShopItem item) => mapKeys.contains(item.assetKey);
+    final needle = _fold(query);
+    final shelf = _items.where((item) {
+      final inCategory = switch (category) {
+        ShopCategory.featured => pinned?.contains(item.id) ?? true,
+        ShopCategory.token => item.type == ShopItemType.asset && !isMap(item),
+        ShopCategory.map => item.type == ShopItemType.asset && isMap(item),
+        ShopCategory.scenario => item.type == ShopItemType.scenario,
+        ShopCategory.bundle => item.type == ShopItemType.bundle,
+      };
+      return inCategory &&
+          (category == ShopCategory.featured ||
+              _fold(item.title).contains(needle));
+    }).toList();
+    final end = offset + limit;
+    return ShopPage(
+      items: shelf.skip(offset).take(limit).toList(),
+      total: shelf.length,
+      nextOffset: end < shelf.length ? end : null,
+    );
+  }
+
+  static String _fold(String text) => text
+      .toLowerCase()
+      .replaceAll(RegExp('[éèêë]'), 'e')
+      .replaceAll(RegExp('[àâ]'), 'a')
+      .trim();
 
   @override
   Future<dynamic> listRaw() async => {'items': const []};
@@ -48,6 +93,28 @@ class _FakeShopApi implements ShopApi {
         if (item.id == id) _ownedCopy(item) else item,
     ];
     return _items.firstWhere((item) => item.id == id);
+  }
+
+  /// The code each coupon answers to, and the article it gives.
+  final coupons = <String, String>{};
+  ApiException? failRedeemWith;
+  final redeemedCodes = <String>[];
+
+  @override
+  Future<RedeemedCoupon> redeemCoupon(String code) async {
+    redeemedCodes.add(code);
+    if (failRedeemWith case final failure?) throw failure;
+
+    final id = coupons[code]!;
+    final alreadyOwned = _items.firstWhere((item) => item.id == id).owned;
+    _items = [
+      for (final item in _items)
+        if (item.id == id) _ownedCopy(item) else item,
+    ];
+    return RedeemedCoupon(
+      item: _items.firstWhere((item) => item.id == id),
+      alreadyOwned: alreadyOwned,
+    );
   }
 }
 
@@ -168,6 +235,10 @@ RemoteShopItemDetail _bundle({bool owned = false}) {
   );
 }
 
+/// La pastille d'un rayon : la une en reprend les mots dans ses titres de
+/// section.
+Finder _chip(String label) => find.widgetWithText(QBChip, label);
+
 void main() {
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
 
@@ -177,8 +248,9 @@ void main() {
     bool online = true,
     String at = '/boutique',
     RemoteScenarioDetail? onDevice,
+    Set<String>? pinned,
   }) async {
-    final api = _FakeShopApi(items);
+    final api = _FakeShopApi(items)..pinned = pinned;
 
     // Scaffold comme dans la coquille de l'app : sans lui le toast n'a pas de
     // messager à qui se confier, et l'achat lèverait une erreur ici alors
@@ -224,13 +296,15 @@ void main() {
     return api;
   }
 
-  testWidgets('a card shows the picture, title, type and price — no more',
+  testWidgets('a card shows the picture, title and price — no more',
       (tester) async {
     await pumpShop(tester, items: [_item()]);
 
     expect(find.text('Le Grand Ancien'), findsOneWidget);
-    expect(find.text('Asset'), findsOneWidget);
     expect(find.text('0 €'), findsOneWidget);
+    // Le rayon dit déjà ce qu'on regarde : la nature attend la page.
+    expect(find.text('Asset'), findsNothing);
+    expect(find.text('Personnage'), findsNothing);
     // La description appartient à la page de l'article, où il y a la place
     // de la lire.
     expect(find.textContaining('emblème'), findsNothing);
@@ -239,7 +313,147 @@ void main() {
   testWidgets('says so rather than showing an empty shelf', (tester) async {
     await pumpShop(tester, items: []);
 
+    expect(
+      find.text('Rien à la une pour le moment : parcours les rayons ci-dessus.'),
+      findsOneWidget,
+    );
+
+    await tester.tap(_chip('Pions'));
+    await tester.pumpAndSettle();
+
     expect(find.text('Rien en rayon pour le moment.'), findsOneWidget);
+  });
+
+  group('rayons', () {
+    final items = [
+      _item(id: 'ancien', title: 'Le Grand Ancien'),
+      _item(id: 'goule', title: 'Une goule'),
+      _item(id: 'clairiere', title: 'La Clairière'),
+      _scenarioItem(),
+      _bundle(),
+    ];
+
+    testWidgets('la boutique s’ouvre sur la une, sans champ de recherche',
+        (tester) async {
+      final api = await pumpShop(
+        tester,
+        items: items,
+        pinned: {'goule', 'item-2'},
+      );
+
+      expect(api.browsed.single.category, ShopCategory.featured);
+      expect(find.text('Une goule'), findsOneWidget);
+      expect(find.text('Le Dernier Train de Nuit'), findsOneWidget);
+      expect(find.text('Le Grand Ancien'), findsNothing);
+      expect(find.text('Le Phare, au complet'), findsNothing);
+      expect(find.byType(QBSearchField), findsNothing);
+    });
+
+    testWidgets('un rayon ne montre que sa nature, et se fouille',
+        (tester) async {
+      final api = await pumpShop(tester, items: items, pinned: {});
+
+      await tester.tap(_chip('Pions'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Le Grand Ancien'), findsOneWidget);
+      expect(find.text('Une goule'), findsOneWidget);
+      expect(find.text('Le Dernier Train de Nuit'), findsNothing);
+      expect(find.byType(QBSearchField), findsOneWidget);
+
+      await tester.enterText(find.byType(QBSearchField), 'clairiere');
+      // Rien ne part tant qu'on tape.
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(api.browsed.last.query, '');
+      await tester.pumpAndSettle(const Duration(milliseconds: 400));
+
+      expect(api.browsed.last, (
+        category: ShopCategory.token,
+        query: 'clairiere',
+        offset: 0,
+      ));
+      expect(find.text('La Clairière'), findsOneWidget);
+      expect(find.text('Le Grand Ancien'), findsNothing);
+      expect(find.text('1 article'), findsOneWidget);
+    });
+
+    testWidgets('une recherche vide le dit', (tester) async {
+      await pumpShop(tester, items: items, pinned: {});
+
+      await tester.tap(_chip('Scénarios'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(QBSearchField), 'vampire');
+      await tester.pumpAndSettle(const Duration(milliseconds: 400));
+
+      expect(
+        find.text('Aucun article ne correspond à « vampire ».'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('revenir à la une oublie la recherche, sans l’effacer',
+        (tester) async {
+      final api = await pumpShop(tester, items: items, pinned: {'goule'});
+
+      await tester.tap(_chip('Pions'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(QBSearchField), 'ancien');
+      await tester.pumpAndSettle(const Duration(milliseconds: 400));
+      await tester.tap(_chip('À la une'));
+      await tester.pumpAndSettle();
+
+      expect(api.browsed.last.category, ShopCategory.featured);
+      expect(find.text('Une goule'), findsOneWidget);
+
+      await tester.tap(_chip('Pions'));
+      await tester.pumpAndSettle();
+      expect(find.text('Le Grand Ancien'), findsOneWidget);
+      expect(find.text('Une goule'), findsNothing);
+    });
+
+    testWidgets('les cartes ont leur rayon, que le serveur distingue',
+        (tester) async {
+      final api = await pumpShop(tester, items: items, pinned: {});
+      api.mapKeys = {'grand_ancien'};
+
+      await tester.tap(_chip('Cartes'));
+      await tester.pumpAndSettle();
+
+      // Le faux donne la même clé à tous les pions : tous passent pour des
+      // cartes, ce qui suffit à voir que l'écran affiche ce qu'on lui rend.
+      expect(api.browsed.last.category, ShopCategory.map);
+      expect(find.text('Le Grand Ancien'), findsOneWidget);
+      expect(find.text('Le Dernier Train de Nuit'), findsNothing);
+    });
+
+    testWidgets('un long rayon se charge page par page', (tester) async {
+      final many = [
+        for (var i = 0; i < ShopApi.pageSize + 5; i++)
+          _item(id: 'pion-$i', title: 'Pion ${i.toString().padLeft(2, '0')}'),
+      ];
+      final api = await pumpShop(tester, items: many, pinned: {});
+
+      await tester.tap(_chip('Pions'));
+      await tester.pumpAndSettle();
+      expect(
+        api.browsed.where((call) => call.category == ShopCategory.token),
+        hasLength(1),
+      );
+
+      await tester.scrollUntilVisible(
+        find.text('Pion ${ShopApi.pageSize + 4}'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+
+      expect(api.browsed.last, (
+        category: ShopCategory.token,
+        query: '',
+        offset: ShopApi.pageSize,
+      ));
+      expect(find.text('Voir plus'), findsNothing);
+    });
   });
 
   testWidgets('opening an article tells the rest', (tester) async {
@@ -319,6 +533,87 @@ void main() {
     expect(find.text('Possédé'), findsNothing);
   });
 
+  group('coupon', () {
+    final couponButton = find.byWidgetPredicate(
+      (widget) => widget is QBIconButton && widget.label == 'Utiliser un coupon',
+    );
+
+    Future<void> typeCoupon(WidgetTester tester, String code) async {
+      await tester.tap(couponButton);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), code);
+      await tester.tap(find.text('Valider'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('gives the article, says so, and opens its page',
+        (tester) async {
+      final api = await pumpShop(
+        tester,
+        items: [_item(priceCents: 499), _scenarioItem()],
+      );
+      api.coupons['NOEL-2026'] = 'item-2';
+
+      await typeCoupon(tester, ' NOEL-2026 ');
+
+      expect(api.redeemedCodes, ['NOEL-2026']);
+      expect(find.text('Utiliser un coupon'), findsNothing);
+      expect(
+        find.text('Coupon validé : « Le Dernier Train de Nuit » est à toi.'),
+        findsOneWidget,
+      );
+      // La page de l'article, où l'aventure se télécharge.
+      expect(find.text('Possédé'), findsOneWidget);
+      expect(find.text('Télécharger'), findsOneWidget);
+    });
+
+    testWidgets('keeps the dialog open on a refusal, with the reason',
+        (tester) async {
+      final api = await pumpShop(tester, items: [_item()]);
+      api.failRedeemWith = const ApiException(
+        code: 'CONFLICT',
+        message: 'Ce coupon a expiré.',
+        statusCode: 409,
+      );
+
+      await typeCoupon(tester, 'NOEL-2025');
+
+      expect(find.text('Ce coupon a expiré.'), findsOneWidget);
+      expect(find.text('Utiliser un coupon'), findsWidgets);
+      expect(find.text('Valider'), findsOneWidget);
+    });
+
+    testWidgets('asks for a code rather than sending an empty one',
+        (tester) async {
+      final api = await pumpShop(tester, items: [_item()]);
+
+      await typeCoupon(tester, '   ');
+
+      expect(find.text('Saisis le code de ton coupon.'), findsOneWidget);
+      expect(api.redeemedCodes, isEmpty);
+    });
+
+    testWidgets('an article already owned is shown, not obtained twice',
+        (tester) async {
+      final api = await pumpShop(tester, items: [_item(owned: true)]);
+      api.coupons['NOEL-2026'] = 'item-1';
+
+      await typeCoupon(tester, 'NOEL-2026');
+
+      expect(find.text('Tu possèdes déjà « Le Grand Ancien ».'), findsOneWidget);
+      expect(find.text('Possédé'), findsOneWidget);
+    });
+
+    testWidgets('cannot be used offline', (tester) async {
+      await pumpShop(tester, items: [_item()], online: false);
+
+      await tester.tap(couponButton);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(TextField), findsNothing);
+    });
+  });
+
   testWidgets('a price is written in euros, never as bare cents',
       (tester) async {
     await pumpShop(tester, items: [_item(priceCents: 499)]);
@@ -336,10 +631,11 @@ void main() {
       (tester) async {
     await pumpShop(tester, items: [_item(), _scenarioItem()]);
 
-    expect(find.text('Pions'), findsOneWidget);
+    // Une fois en pastille, une fois en titre de section sur la une.
+    expect(find.text('Pions'), findsNWidgets(2));
     // Le mot du produit, et celui de l'écran où on les retrouve : on
     // n'achète pas une « aventure » pour la relire sous « Scénarios ».
-    expect(find.text('Scénarios'), findsOneWidget);
+    expect(find.text('Scénarios'), findsNWidgets(2));
     expect(find.text('Aventures'), findsNothing);
   });
 
@@ -421,10 +717,10 @@ void main() {
   testWidgets('les bundles ont leur rayon, en pleine largeur', (tester) async {
     await pumpShop(tester, items: [_item(), _scenarioItem(), _bundle()]);
 
-    expect(find.text('Bundles'), findsOneWidget);
+    expect(find.text('Bundles'), findsNWidgets(2));
     expect(find.textContaining('sa suite et le gardien'), findsOneWidget);
     // Un bundle n'est pas un pion de plus.
-    final pions = tester.getTopLeft(find.text('Pions'));
+    final pions = tester.getTopLeft(find.text('Pions').last);
     final bundle = tester.getTopLeft(find.text('Le Phare, au complet'));
     expect(bundle.dy, lessThan(pions.dy));
   });
@@ -473,5 +769,18 @@ void main() {
 
     expect(find.textContaining('parmi tes assets'), findsOneWidget);
     expect(find.widgetWithText(QBButton, 'Télécharger'), findsNothing);
+  });
+
+  testWidgets('la page d’un pion dit que c’est un asset, et de quelle nature',
+      (tester) async {
+    await pumpShop(
+      tester,
+      items: [_item(owned: true)],
+      at: '/boutique/item-1',
+    );
+
+    expect(find.text('Asset'), findsOneWidget);
+    expect(find.text('Personnage'), findsOneWidget);
+    expect(find.text('Possédé'), findsOneWidget);
   });
 }

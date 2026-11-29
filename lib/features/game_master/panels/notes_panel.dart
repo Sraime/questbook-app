@@ -86,7 +86,7 @@ class _NotesPanelState extends State<NotesPanel> {
                   hintText: 'Ce qu’il ne faut pas oublier…',
                   hintStyle: QBType.hand().copyWith(
                     fontSize: 20,
-                    color: QBColors.ink300,
+                    color: QBColors.textPlaceholder,
                   ),
                 ),
               ),

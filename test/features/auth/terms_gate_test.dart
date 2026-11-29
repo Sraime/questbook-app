@@ -67,12 +67,17 @@ void main() {
   setUp(() => database = AppDatabase.forTesting(NativeDatabase.memory()));
   tearDown(() => database.close());
 
-  AuthUser account({DateTime? accepted}) => AuthUser(
+  AuthUser account({
+    DateTime? accepted,
+    Set<LegalDocument> changes = const {},
+  }) =>
+      AuthUser(
         id: 'u-1',
         email: 'robin@example.com',
         displayName: 'Robin',
         pictureUrl: null,
         termsAcceptedAt: accepted,
+        legalChanges: changes,
       );
 
   Future<_FakeAuthRepository> pumpGate(
@@ -162,6 +167,53 @@ void main() {
     await tester.tap(find.text('Non merci, me déconnecter'));
     await tester.pumpAndSettle();
     expect(find.text('Avant de t’asseoir'), findsNothing);
+  });
+
+  testWidgets('un texte qui change arrete de nouveau, en disant lequel',
+      (tester) async {
+    // Ce que renvoie le serveur apres la publication d'une nouvelle
+    // politique : l'accord d'avant ne vaut plus.
+    final repository = await pumpGate(
+      tester,
+      user: account(changes: {LegalDocument.privacy}),
+    );
+
+    expect(find.text('Ce qui a changé'), findsOneWidget);
+    expect(
+      find.text('La politique de confidentialité a changé.'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Lire la nouvelle politique de confidentialité'),
+      findsOneWidget,
+    );
+    expect(find.text('Lire les conditions d’utilisation'), findsOneWidget);
+    expect(find.text('le reste de l’app'), findsNothing);
+
+    await tester.tap(find.text('J’accepte'));
+    await tester.pumpAndSettle();
+
+    expect(repository.acceptCalls, 1);
+    expect(find.text('le reste de l’app'), findsOneWidget);
+  });
+
+  testWidgets('les deux textes changés se disent ensemble', (tester) async {
+    await pumpGate(
+      tester,
+      user: account(changes: {LegalDocument.terms, LegalDocument.privacy}),
+    );
+
+    expect(
+      find.text(
+        'Les conditions d’utilisation et la politique de confidentialité '
+        'ont changé.',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Lire les nouvelles conditions d’utilisation'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('refuser deconnecte plutot que d’enfermer', (tester) async {

@@ -100,6 +100,25 @@ void main() {
         'joueur@example.com');
   });
 
+  test('keeps what changed in the legal texts, for an offline start', () async {
+    final keychain = HauntedKeychain({});
+    final user = AuthUser.fromJson({
+      'id': 'id',
+      'email': null,
+      'termsAcceptedAt': null,
+      // Un texte qu'une version future connaitra ne doit pas faire tomber
+      // la lecture du profil.
+      'legalChanges': ['privacy', 'cookies'],
+    });
+
+    await TokenStore(keychain).writeUser(user);
+
+    expect(
+      (await TokenStore(keychain).readUser())?.legalChanges,
+      {LegalDocument.privacy},
+    );
+  });
+
   test('writes straight through when nothing is in the way', () async {
     final keychain = HauntedKeychain({});
 

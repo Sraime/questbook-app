@@ -1390,6 +1390,17 @@ leur prochain démarrage, personne n'ayant signé pour eux. Le seul autre
 chemin depuis cet écran est de se déconnecter ; sans lui, refuser
 reviendrait à devoir désinstaller.
 
+**Quand un texte change, l'écran revient.** Le serveur retient les versions
+que chaque compte a acceptées, et remet `termsAcceptedAt` à nul dès qu'il en
+publie une nouvelle (voir « Publier une nouvelle version d'un texte » dans le
+README de `questbook-back`). Rien à faire côté app : `restoreSession` relit
+le profil à chaque lancement, et `AuthGate` fait le reste. Le champ
+`legalChanges` du profil dit en plus lesquels ont changé, si bien que
+l'écran s'ouvre sur **Ce qui a changé** au lieu de tout présenter comme
+neuf, et que le lien du texte concerné annonce une nouvelle version. Les
+versions de l'app antérieures à ce champ redemandent aussi, avec leur écran
+d'accueil habituel.
+
 Le texte qui fait foi n'est **pas embarqué** : `lib/config/legal_links.dart`
 ouvre les pages servies par Caddy, `/conditions-utilisation` et
 `/confidentialite`. Deux copies d'une clause divergent, et c'est toujours

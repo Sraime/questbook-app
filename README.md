@@ -1265,6 +1265,28 @@ aux scénarios (`shop_artwork.dart`).
 C'est le repli, pas une illustration — le jour où les scénarios auront des
 couvertures, elles se déclarent là.
 
+#### Les coupons
+
+Le ticket à droite du titre « Boutique » ouvre `showCouponDialog`
+(`features/shop/widgets/coupon_dialog.dart`). Le joueur y tape un code créé au
+backoffice ; `redeemCoupon` l'échange contre l'article qu'il donne, avec les
+mêmes invalidations qu'un achat, puis la modale se ferme. Un toast le dit et
+**l'article s'ouvre aussitôt** : c'est là qu'on télécharge un scénario, ou
+qu'on découvre ce qu'un bundle contenait.
+
+- **Un refus reste dans la modale**, avec le message du serveur tel quel
+  (« Ce coupon a expiré. », code inconnu, coupon épuisé ou désactivé) : le
+  joueur peut corriger sa saisie sans tout rouvrir.
+- **Un article déjà possédé n'est pas une erreur** : le serveur répond
+  `alreadyOwned`, rien n'est dépensé, et l'app ouvre l'article avec « Tu
+  possèdes déjà… ».
+- **Hors ligne, le ticket est grisé**, comme « Obtenir » : échanger un code
+  est une écriture.
+
+Le champ passe en majuscules et sans correction automatique, ce que
+`QBInput` sait faire depuis (`textCapitalization`, `autocorrect`). Le
+serveur compare de toute façon en majuscules, espaces retirés.
+
 ### Signaler un contenu
 
 Une app dont les utilisateurs écrivent le contenu doit, pour Apple, offrir de

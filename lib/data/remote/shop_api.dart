@@ -58,4 +58,15 @@ class ShopApi {
       ),
     );
   }
+
+  /// Echange un code contre l'article qu'il donne. Le serveur refuse un code
+  /// inconnu, expire ou epuise avec un message pret a afficher.
+  Future<RedeemedCoupon> redeemCoupon(String code) {
+    return _client.send(
+      (dio) => dio.post<dynamic>('/shop/coupons/redeem', data: {'code': code}),
+      parse: (data) => RedeemedCoupon.fromJson(
+        (data as Map).cast<String, dynamic>(),
+      ),
+    );
+  }
 }

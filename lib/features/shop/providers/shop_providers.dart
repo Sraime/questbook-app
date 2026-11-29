@@ -65,10 +65,22 @@ Future<void> refreshShop(WidgetRef ref) async {
 /// scenario list, which a bundle fills as much as a scenario article does.
 Future<RemoteShopItemDetail> purchaseShopItem(WidgetRef ref, String id) async {
   final bought = await ref.read(shopApiProvider).purchase(id);
+  _acquired(ref, id);
+  return bought;
+}
+
+/// Echange un code de coupon contre son article. Comme un achat, ce qui
+/// montre ce qu'on possede est relu partout.
+Future<RedeemedCoupon> redeemCoupon(WidgetRef ref, String code) async {
+  final redeemed = await ref.read(shopApiProvider).redeemCoupon(code);
+  _acquired(ref, redeemed.item.id);
+  return redeemed;
+}
+
+void _acquired(WidgetRef ref, String id) {
   ref.invalidate(shopCatalogueProvider);
   ref.invalidate(shopItemProvider(id));
   ref.invalidate(ownedAssetKeysProvider);
   ref.invalidate(hostedDownloadsProvider);
   ref.invalidate(scenariosOverviewProvider);
-  return bought;
 }

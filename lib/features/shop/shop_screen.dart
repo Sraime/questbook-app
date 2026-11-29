@@ -3,10 +3,14 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../app/remote_providers.dart';
 import '../../data/remote/api_exception.dart';
 import '../../data/remote/remote_shop_item.dart';
+import '../../design_system/components/qb_icon_button.dart';
 import '../../design_system/components/qb_page_background.dart';
+import '../../design_system/components/qb_toast.dart';
 import '../../design_system/tokens/colors.dart';
 import '../../design_system/tokens/spacing.dart';
 import '../../design_system/tokens/typography.dart';
@@ -14,6 +18,7 @@ import '../assets/providers/hosted_assets_provider.dart';
 import '../tables/providers/table_providers.dart';
 import 'providers/shop_providers.dart';
 import 'shop_artwork.dart';
+import 'widgets/coupon_dialog.dart';
 
 class ShopScreen extends ConsumerWidget {
   const ShopScreen({super.key});
@@ -28,13 +33,29 @@ class ShopScreen extends ConsumerWidget {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(18, 24, 18, 90),
             children: [
-              Text(
-                'Boutique',
-                style: QBType.game().copyWith(
-                  fontWeight: QBType.weightBold,
-                  fontSize: 22,
-                  color: QBColors.ink900,
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Boutique',
+                      style: QBType.game().copyWith(
+                        fontWeight: QBType.weightBold,
+                        fontSize: 22,
+                        color: QBColors.ink900,
+                      ),
+                    ),
+                  ),
+                  if (ref.watch(isSignedInProvider))
+                    QBIconButton(
+                      icon: const Icon(LucideIcons.ticket, size: 16),
+                      label: 'Utiliser un coupon',
+                      size: 36,
+                      variant: QBIconButtonVariant.outline,
+                      onPressed: ref.watch(canWriteProvider)
+                          ? () => _useCoupon(context)
+                          : null,
+                    ),
+                ],
               ),
               const SizedBox(height: 4),
               Text(
@@ -75,6 +96,22 @@ class ShopScreen extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  /// L'article obtenu s'ouvre aussitot : c'est la qu'on le telecharge, ou
+  /// qu'on decouvre ce qu'un bundle contenait.
+  Future<void> _useCoupon(BuildContext context) async {
+    final redeemed = await showCouponDialog(context);
+    if (redeemed == null || !context.mounted) return;
+    final title = redeemed.item.title;
+    showQBToast(
+      context,
+      redeemed.alreadyOwned
+          ? 'Tu possèdes déjà « $title ».'
+          : 'Coupon validé : « $title » est à toi.',
+      tone: redeemed.alreadyOwned ? QBTone.info : QBTone.success,
+    );
+    context.go('/boutique/${redeemed.item.id}');
   }
 }
 

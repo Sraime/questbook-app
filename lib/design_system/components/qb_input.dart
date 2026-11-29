@@ -21,6 +21,9 @@ class QBInput extends StatelessWidget {
     this.inputFormatters,
     this.readOnly = false,
     this.maxLines = 1,
+    this.textCapitalization = TextCapitalization.none,
+    this.autocorrect = true,
+    this.onSubmitted,
   });
 
   final String? label;
@@ -38,6 +41,12 @@ class QBInput extends StatelessWidget {
   final List<TextInputFormatter>? inputFormatters;
   final bool readOnly;
   final int maxLines;
+  final TextCapitalization textCapitalization;
+
+  /// Off for what is copied rather than written, like a code: the keyboard
+  /// would otherwise "fix" it into a word.
+  final bool autocorrect;
+  final ValueChanged<String>? onSubmitted;
 
   @override
   Widget build(BuildContext context) {
@@ -67,6 +76,10 @@ class QBInput extends StatelessWidget {
           inputFormatters: inputFormatters,
           readOnly: readOnly,
           maxLines: maxLines,
+          textCapitalization: textCapitalization,
+          autocorrect: autocorrect,
+          enableSuggestions: autocorrect,
+          onSubmitted: onSubmitted,
           style: QBType.body().copyWith(
             fontSize: QBType.base,
             color: QBColors.ink900,

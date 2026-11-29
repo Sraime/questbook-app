@@ -162,3 +162,20 @@ class RemoteShopItemDetail extends RemoteShopItem {
   /// Ce que contient un bundle, dans l'ordre du backoffice. Vide sinon.
   final List<RemoteBundleEntry> contents;
 }
+
+/// Ce que rend un coupon : l'article qu'il donne, desormais possede.
+class RedeemedCoupon {
+  const RedeemedCoupon({required this.item, required this.alreadyOwned});
+
+  factory RedeemedCoupon.fromJson(Map<String, dynamic> json) => RedeemedCoupon(
+        item: RemoteShopItemDetail.fromJson(
+          (json['item'] as Map).cast<String, dynamic>(),
+        ),
+        alreadyOwned: json['alreadyOwned'] as bool? ?? false,
+      );
+
+  final RemoteShopItemDetail item;
+
+  /// Le compte l'avait deja : le coupon n'a rien depense.
+  final bool alreadyOwned;
+}

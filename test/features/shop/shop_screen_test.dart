@@ -11,6 +11,7 @@ import 'package:questbook/data/remote/remote_scenario.dart';
 import 'package:questbook/data/remote/remote_shop_item.dart';
 import 'package:questbook/data/remote/shop_api.dart';
 import 'package:questbook/design_system/components/qb_button.dart';
+import 'package:questbook/design_system/components/qb_icon_button.dart';
 import 'package:questbook/features/scenarios/providers/scenario_providers.dart';
 import 'package:questbook/features/tables/providers/table_providers.dart';
 import 'package:questbook/features/shop/shop_item_screen.dart';
@@ -48,6 +49,28 @@ class _FakeShopApi implements ShopApi {
         if (item.id == id) _ownedCopy(item) else item,
     ];
     return _items.firstWhere((item) => item.id == id);
+  }
+
+  /// The code each coupon answers to, and the article it gives.
+  final coupons = <String, String>{};
+  ApiException? failRedeemWith;
+  final redeemedCodes = <String>[];
+
+  @override
+  Future<RedeemedCoupon> redeemCoupon(String code) async {
+    redeemedCodes.add(code);
+    if (failRedeemWith case final failure?) throw failure;
+
+    final id = coupons[code]!;
+    final alreadyOwned = _items.firstWhere((item) => item.id == id).owned;
+    _items = [
+      for (final item in _items)
+        if (item.id == id) _ownedCopy(item) else item,
+    ];
+    return RedeemedCoupon(
+      item: _items.firstWhere((item) => item.id == id),
+      alreadyOwned: alreadyOwned,
+    );
   }
 }
 
@@ -317,6 +340,87 @@ void main() {
 
     expect(find.text('Payment is not available yet'), findsOneWidget);
     expect(find.text('Possédé'), findsNothing);
+  });
+
+  group('coupon', () {
+    final couponButton = find.byWidgetPredicate(
+      (widget) => widget is QBIconButton && widget.label == 'Utiliser un coupon',
+    );
+
+    Future<void> typeCoupon(WidgetTester tester, String code) async {
+      await tester.tap(couponButton);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), code);
+      await tester.tap(find.text('Valider'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('gives the article, says so, and opens its page',
+        (tester) async {
+      final api = await pumpShop(
+        tester,
+        items: [_item(priceCents: 499), _scenarioItem()],
+      );
+      api.coupons['NOEL-2026'] = 'item-2';
+
+      await typeCoupon(tester, ' NOEL-2026 ');
+
+      expect(api.redeemedCodes, ['NOEL-2026']);
+      expect(find.text('Utiliser un coupon'), findsNothing);
+      expect(
+        find.text('Coupon validé : « Le Dernier Train de Nuit » est à toi.'),
+        findsOneWidget,
+      );
+      // La page de l'article, où l'aventure se télécharge.
+      expect(find.text('Possédé'), findsOneWidget);
+      expect(find.text('Télécharger'), findsOneWidget);
+    });
+
+    testWidgets('keeps the dialog open on a refusal, with the reason',
+        (tester) async {
+      final api = await pumpShop(tester, items: [_item()]);
+      api.failRedeemWith = const ApiException(
+        code: 'CONFLICT',
+        message: 'Ce coupon a expiré.',
+        statusCode: 409,
+      );
+
+      await typeCoupon(tester, 'NOEL-2025');
+
+      expect(find.text('Ce coupon a expiré.'), findsOneWidget);
+      expect(find.text('Utiliser un coupon'), findsWidgets);
+      expect(find.text('Valider'), findsOneWidget);
+    });
+
+    testWidgets('asks for a code rather than sending an empty one',
+        (tester) async {
+      final api = await pumpShop(tester, items: [_item()]);
+
+      await typeCoupon(tester, '   ');
+
+      expect(find.text('Saisis le code de ton coupon.'), findsOneWidget);
+      expect(api.redeemedCodes, isEmpty);
+    });
+
+    testWidgets('an article already owned is shown, not obtained twice',
+        (tester) async {
+      final api = await pumpShop(tester, items: [_item(owned: true)]);
+      api.coupons['NOEL-2026'] = 'item-1';
+
+      await typeCoupon(tester, 'NOEL-2026');
+
+      expect(find.text('Tu possèdes déjà « Le Grand Ancien ».'), findsOneWidget);
+      expect(find.text('Possédé'), findsOneWidget);
+    });
+
+    testWidgets('cannot be used offline', (tester) async {
+      await pumpShop(tester, items: [_item()], online: false);
+
+      await tester.tap(couponButton);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(TextField), findsNothing);
+    });
   });
 
   testWidgets('a price is written in euros, never as bare cents',

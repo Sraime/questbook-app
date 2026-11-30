@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drift/native.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +16,7 @@ import 'package:questbook/data/remote/session_api.dart';
 import 'package:questbook/features/assets/providers/owned_assets_provider.dart';
 import 'package:questbook/features/game_master/game_master_screen.dart';
 import 'package:questbook/features/game_master/models/board_catalog.dart';
+import 'package:questbook/features/game_master/models/board_set.dart';
 import 'package:questbook/features/game_master/panels/board_panel.dart';
 import 'package:questbook/features/game_master/providers/game_master_providers.dart';
 import 'package:questbook/features/tables/providers/table_providers.dart';
@@ -52,28 +55,48 @@ class _FakeAuthRepository implements AuthRepository {
 /// côté : ce test ne parle que du plateau, et tout autre appel doit échouer
 /// bruyamment plutôt que de rendre une valeur inventée.
 class _RecordingSessionApi implements SessionApi {
-  final List<({String tokens, String? mapId})> pushes = [];
+  final List<RemoteBoardSet> pushes = [];
   bool offline = false;
 
-  @override
-  Future<RemoteSessionBoard> pushBoard(
-    String sessionId, {
-    required String tokens,
-    String? mapId,
-  }) async {
-    if (offline) {
-      throw const ApiException(
-        code: 'NETWORK',
-        message: 'Pas de réseau',
-        statusCode: null,
-      );
-    }
+  /// Ce que le serveur tient a l'ouverture, ecrit par un autre appareil.
+  RemoteBoardSet? stored;
 
-    pushes.add((tokens: tokens, mapId: mapId));
-    return RemoteSessionBoard(
-      tokens: tokens,
-      mapId: mapId,
-      revision: pushes.length,
+  static const _noNetwork = ApiException(
+    code: 'NETWORK',
+    message: 'Pas de réseau',
+    statusCode: null,
+  );
+
+  @override
+  Future<RemoteBoardSet> boardSet(String sessionId) async {
+    if (offline) throw _noNetwork;
+    return stored ??
+        const RemoteBoardSet(
+          boards: [
+            RemoteBoardEntry(
+              id: 'principal',
+              name: 'Plateau principal',
+              tokens: '[]',
+              mapId: null,
+            ),
+          ],
+          currentBoardId: 'principal',
+          revision: 0,
+        );
+  }
+
+  @override
+  Future<RemoteBoardSet> pushBoardSet(
+    String sessionId,
+    RemoteBoardSet set,
+  ) async {
+    if (offline) throw _noNetwork;
+
+    pushes.add(set);
+    return RemoteBoardSet(
+      boards: set.boards,
+      currentBoardId: set.currentBoardId,
+      revision: 100 + pushes.length,
     );
   }
 
@@ -115,14 +138,18 @@ void main() {
   );
 
   late AppDatabase db;
+  late StreamController<RemoteBoardSet> otherDevices;
 
   Future<_RecordingSessionApi> pumpGameMaster(
     WidgetTester tester, {
     List<RemoteGameSession>? sessions,
     String sessionId = 'session-1',
     Future<void> Function(SessionBoardDao dao)? before,
+    RemoteBoardSet? stored,
   }) async {
-    final api = _RecordingSessionApi();
+    final api = _RecordingSessionApi()..stored = stored;
+    otherDevices = StreamController<RemoteBoardSet>.broadcast();
+    addTearDown(otherDevices.close);
     db = AppDatabase.forTesting(NativeDatabase.memory());
     addTearDown(db.close);
     await before?.call(SessionBoardDao(db));
@@ -137,6 +164,7 @@ void main() {
       overrides: [
         authRepositoryProvider.overrideWithValue(_FakeAuthRepository()),
         sessionApiProvider.overrideWithValue(api),
+        liveBoardSetProvider.overrideWith((ref, _) => otherDevices.stream),
         sessionBoardDaoProvider.overrideWithValue(SessionBoardDao(db)),
         boardCatalogueProvider.overrideWithValue(boardAssetSections),
         canWriteProvider.overrideWithValue(true),
@@ -195,7 +223,7 @@ void main() {
     expect(api.pushes, hasLength(1));
     // Le plateau entier, et non ce qui vient de changer : l'appareil du MJ
     // détient la vérité complète.
-    expect(api.pushes.single.tokens, startsWith('[{'));
+    expect(api.pushes.single.boards.single.tokens, startsWith('[{'));
   });
 
   testWidgets('changer de carte se voit aussi', (tester) async {
@@ -206,7 +234,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(api.pushes, isNotEmpty);
-    expect(api.pushes.last.mapId, 'grille');
+    expect(api.pushes.last.boards.single.mapId, 'grille');
   });
 
   testWidgets('sans réseau, le plateau reste jouable', (tester) async {
@@ -273,10 +301,103 @@ void main() {
     await dropToken(tester);
 
     final dao = SessionBoardDao(db);
-    final series = await dao.read('gm-1', 'session-1');
-    expect(series.mapId, 'cave');
-    expect(series.tokens, startsWith('[{'));
-    expect((await dao.read('gm-1', 'session-2')).tokens, isNot(startsWith('[{')));
-    expect(api.pushes.single.mapId, 'cave');
+    final series = BoardSet.decode((await dao.read('gm-1', 'session-1')).boards)!;
+    expect(series.current.mapId, 'cave');
+    expect(series.current.tokens, isNotEmpty);
+    expect((await dao.read('gm-1', 'session-2')).boards, isNull);
+    expect(api.pushes.single.boards.single.mapId, 'cave');
+  });
+
+  String? shownBoard(WidgetTester tester) => tester
+      .widget<DropdownButton<String>>(find.byType(DropdownButton<String>))
+      .value;
+
+  Future<void> createBoard(WidgetTester tester, String name) async {
+    await tester.tap(find.bySemanticsLabel('Nouveau plateau'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, name);
+    await tester.tap(find.text('Créer'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('un nouveau plateau est aussitôt celui que voit la table',
+      (tester) async {
+    final api = await pumpGameMaster(tester);
+    await openBoard(tester);
+
+    await createBoard(tester, 'La crypte');
+    await dropToken(tester);
+
+    final last = api.pushes.last;
+    expect(last.boards.map((b) => b.name), ['Plateau principal', 'La crypte']);
+    expect(last.boards[0].tokens, '[]');
+    expect(last.boards[1].tokens, startsWith('[{'));
+    expect(last.currentBoardId, last.boards[1].id);
+  });
+
+  testWidgets('choisir un plateau le montre à la table', (tester) async {
+    final api = await pumpGameMaster(tester);
+    await openBoard(tester);
+    await createBoard(tester, 'La crypte');
+
+    await tester.tap(find.byType(DropdownButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Plateau principal').last);
+    await tester.pumpAndSettle();
+
+    expect(api.pushes.last.currentBoardId, 'principal');
+    expect(shownBoard(tester), 'principal');
+  });
+
+  testWidgets('un plateau montré depuis un autre appareil est montré ici aussi',
+      (tester) async {
+    await pumpGameMaster(tester);
+    await openBoard(tester);
+
+    otherDevices.add(const RemoteBoardSet(
+      boards: [
+        RemoteBoardEntry(
+          id: 'principal',
+          name: 'Plateau principal',
+          tokens: '[]',
+          mapId: null,
+        ),
+        RemoteBoardEntry(
+          id: 'crypte',
+          name: 'La crypte',
+          tokens: '[]',
+          mapId: 'cave',
+        ),
+      ],
+      currentBoardId: 'crypte',
+      revision: 7,
+    ));
+    await tester.pumpAndSettle();
+
+    expect(shownBoard(tester), 'crypte');
+  });
+
+  testWidgets('un appareil en retard reprend les plateaux du serveur',
+      (tester) async {
+    final api = await pumpGameMaster(
+      tester,
+      stored: const RemoteBoardSet(
+        boards: [
+          RemoteBoardEntry(
+            id: 'manoir',
+            name: 'Le manoir',
+            tokens: '[]',
+            mapId: null,
+          ),
+        ],
+        currentBoardId: 'manoir',
+        revision: 3,
+      ),
+    );
+    await openBoard(tester);
+
+    expect(find.text('Le manoir'), findsOneWidget);
+    expect(find.text('Plateau principal'), findsNothing);
+    expect(api.pushes, isEmpty);
   });
 }

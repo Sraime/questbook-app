@@ -4,7 +4,12 @@ import 'database.dart';
 
 /// Ce qu'une session garde du mode MJ entre deux ouvertures de l'app.
 class SessionBoard {
-  const SessionBoard({this.tokens = '[]', this.notes = '', this.mapId});
+  const SessionBoard({
+    this.tokens = '[]',
+    this.notes = '',
+    this.mapId,
+    this.boards,
+  });
 
   /// Pions encodés — voir `features/game_master/models/board_token.dart`.
   /// La couche données n'en connaît que le texte, comme pour [RemoteCache] :
@@ -15,6 +20,10 @@ class SessionBoard {
   /// Nul tant que le MJ n'a pas choisi : c'est au catalogue de décider du
   /// fond de carte par défaut, pas à la base.
   final String? mapId;
+
+  /// Tous les plateaux, en texte comme les pions. Nul tant que seul le
+  /// plateau d'avant, [tokens] et [mapId], a ete range.
+  final String? boards;
 }
 
 /// Plateau et notes du MJ, rangés par session et par compte.
@@ -34,6 +43,24 @@ class SessionBoardDao {
       tokens: row.tokens,
       notes: row.notes,
       mapId: row.mapId,
+      boards: row.boards,
+    );
+  }
+
+  Future<void> saveBoards(String accountId, String sessionId, String boards) {
+    return _upsert(
+      accountId,
+      sessionId,
+      insert: SessionBoardsCompanion.insert(
+        sessionId: sessionId,
+        accountId: accountId,
+        boards: Value(boards),
+        updatedAt: DateTime.now(),
+      ),
+      update: SessionBoardsCompanion(
+        boards: Value(boards),
+        updatedAt: Value(DateTime.now()),
+      ),
     );
   }
 

@@ -12,12 +12,17 @@ class QBSelect extends StatelessWidget {
     required this.value,
     required this.options,
     required this.onChanged,
+    this.optionLabel,
   });
 
   final String? label;
   final String? value;
   final List<String> options;
   final ValueChanged<String?> onChanged;
+
+  /// Le texte d'une option, quand sa valeur n'est pas faite pour etre lue :
+  /// un identifiant, par exemple. L'option elle-meme sinon.
+  final String Function(String option)? optionLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -54,7 +59,14 @@ class QBSelect extends StatelessWidget {
               ),
               items: [
                 for (final option in options)
-                  DropdownMenuItem(value: option, child: Text(option)),
+                  DropdownMenuItem(
+                    value: option,
+                    child: Text(
+                      optionLabel?.call(option) ?? option,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
               ],
               onChanged: onChanged,
             ),

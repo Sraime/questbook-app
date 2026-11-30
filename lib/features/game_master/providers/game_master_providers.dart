@@ -81,27 +81,50 @@ final liveSessionBoardProvider = StreamProvider.autoDispose
       );
 });
 
-/// Remonte le plateau au serveur, pour les joueurs qui le regardent.
+/// Tous les plateaux tels que les autres appareils du MJ les ecrivent. Rien
+/// avant le canal, contrairement a [liveSessionBoardProvider] : l'ecran du MJ
+/// a deja les siens sous la main, et c'est un changement qu'il attend.
 ///
-/// Rend `true` si le serveur a pris la poussée. Un échec n'est pas une panne :
-/// **l'appareil du MJ garde la vérité**, il a déjà écrit en local, et une
-/// soirée dans une cave sans réseau doit continuer de marcher. L'appelant note
-/// qu'il reste quelque chose à pousser et réessaie quand le réseau revient.
-Future<bool> pushSessionBoard(
+/// Les coupures se lisent en erreur, et l'ecran les ignore : il garde ses
+/// plateaux, et le canal rouvert renvoie l'etat entier.
+final liveBoardSetProvider = StreamProvider.autoDispose
+    .family<RemoteBoardSet, String>((ref, sessionId) {
+  return ref.watch(boardLiveClientProvider).watchSet(
+        sessionId,
+        accessToken: () async =>
+            (await ref.read(tokenStoreProvider).read())?.accessToken,
+      );
+});
+
+/// Remonte tous les plateaux au serveur : le courant pour les joueurs, tous
+/// pour les autres appareils du MJ.
+///
+/// Rend la reponse du serveur, ou nul s'il ne l'a pas prise. Un echec n'est
+/// pas une panne : **l'appareil du MJ garde la verite**, il a deja ecrit en
+/// local, et une soiree dans une cave sans reseau doit continuer de marcher.
+/// L'appelant garde les plateaux en attente et reessaie au retour du reseau.
+Future<RemoteBoardSet?> pushBoardSet(
   WidgetRef ref, {
   required String sessionId,
-  required String tokens,
-  String? mapId,
+  required RemoteBoardSet set,
 }) async {
-  // Sans compte, personne à qui montrer le plateau : l'app tourne hors ligne.
-  if (ref.read(authControllerProvider).value == null) return false;
+  // Sans compte, personne a qui montrer le plateau : l'app tourne hors ligne.
+  if (ref.read(authControllerProvider).value == null) return null;
 
   try {
-    await ref
-        .read(sessionApiProvider)
-        .pushBoard(sessionId, tokens: tokens, mapId: mapId);
-    return true;
+    return await ref.read(sessionApiProvider).pushBoardSet(sessionId, set);
   } on ApiException {
-    return false;
+    return null;
+  }
+}
+
+/// Ce que le serveur tient pour le MJ, ou nul sans reseau ni compte.
+Future<RemoteBoardSet?> fetchBoardSet(WidgetRef ref, String sessionId) async {
+  if (ref.read(authControllerProvider).value == null) return null;
+
+  try {
+    return await ref.read(sessionApiProvider).boardSet(sessionId);
+  } on ApiException {
+    return null;
   }
 }

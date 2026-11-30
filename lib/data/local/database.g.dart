@@ -3182,6 +3182,15 @@ class $SessionBoardsTable extends SessionBoards
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _boardsMeta = const VerificationMeta('boards');
+  @override
+  late final GeneratedColumn<String> boards = GeneratedColumn<String>(
+    'boards',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _updatedAtMeta = const VerificationMeta(
     'updatedAt',
   );
@@ -3200,6 +3209,7 @@ class $SessionBoardsTable extends SessionBoards
     tokens,
     notes,
     mapId,
+    boards,
     updatedAt,
   ];
   @override
@@ -3248,6 +3258,12 @@ class $SessionBoardsTable extends SessionBoards
         mapId.isAcceptableOrUnknown(data['map_id']!, _mapIdMeta),
       );
     }
+    if (data.containsKey('boards')) {
+      context.handle(
+        _boardsMeta,
+        boards.isAcceptableOrUnknown(data['boards']!, _boardsMeta),
+      );
+    }
     if (data.containsKey('updated_at')) {
       context.handle(
         _updatedAtMeta,
@@ -3285,6 +3301,10 @@ class $SessionBoardsTable extends SessionBoards
         DriftSqlType.string,
         data['${effectivePrefix}map_id'],
       ),
+      boards: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}boards'],
+      ),
       updatedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}updated_at'],
@@ -3313,6 +3333,11 @@ class SessionBoardRow extends DataClass implements Insertable<SessionBoardRow> {
   /// catalogue décide alors du défaut, et renommer une carte ne laisse pas
   /// une session devant un plateau vide.
   final String? mapId;
+
+  /// Tous les plateaux de la suite, encodes par `BoardSet.encode`. Nul tant
+  /// que le MJ n'a connu qu'un plateau : `tokens` et `mapId` le portent alors,
+  /// et l'ecran les convertit a la premiere ouverture.
+  final String? boards;
   final DateTime updatedAt;
   const SessionBoardRow({
     required this.sessionId,
@@ -3320,6 +3345,7 @@ class SessionBoardRow extends DataClass implements Insertable<SessionBoardRow> {
     required this.tokens,
     required this.notes,
     this.mapId,
+    this.boards,
     required this.updatedAt,
   });
   @override
@@ -3331,6 +3357,9 @@ class SessionBoardRow extends DataClass implements Insertable<SessionBoardRow> {
     map['notes'] = Variable<String>(notes);
     if (!nullToAbsent || mapId != null) {
       map['map_id'] = Variable<String>(mapId);
+    }
+    if (!nullToAbsent || boards != null) {
+      map['boards'] = Variable<String>(boards);
     }
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
@@ -3345,6 +3374,9 @@ class SessionBoardRow extends DataClass implements Insertable<SessionBoardRow> {
       mapId: mapId == null && nullToAbsent
           ? const Value.absent()
           : Value(mapId),
+      boards: boards == null && nullToAbsent
+          ? const Value.absent()
+          : Value(boards),
       updatedAt: Value(updatedAt),
     );
   }
@@ -3360,6 +3392,7 @@ class SessionBoardRow extends DataClass implements Insertable<SessionBoardRow> {
       tokens: serializer.fromJson<String>(json['tokens']),
       notes: serializer.fromJson<String>(json['notes']),
       mapId: serializer.fromJson<String?>(json['mapId']),
+      boards: serializer.fromJson<String?>(json['boards']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
   }
@@ -3372,6 +3405,7 @@ class SessionBoardRow extends DataClass implements Insertable<SessionBoardRow> {
       'tokens': serializer.toJson<String>(tokens),
       'notes': serializer.toJson<String>(notes),
       'mapId': serializer.toJson<String?>(mapId),
+      'boards': serializer.toJson<String?>(boards),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
   }
@@ -3382,6 +3416,7 @@ class SessionBoardRow extends DataClass implements Insertable<SessionBoardRow> {
     String? tokens,
     String? notes,
     Value<String?> mapId = const Value.absent(),
+    Value<String?> boards = const Value.absent(),
     DateTime? updatedAt,
   }) => SessionBoardRow(
     sessionId: sessionId ?? this.sessionId,
@@ -3389,6 +3424,7 @@ class SessionBoardRow extends DataClass implements Insertable<SessionBoardRow> {
     tokens: tokens ?? this.tokens,
     notes: notes ?? this.notes,
     mapId: mapId.present ? mapId.value : this.mapId,
+    boards: boards.present ? boards.value : this.boards,
     updatedAt: updatedAt ?? this.updatedAt,
   );
   SessionBoardRow copyWithCompanion(SessionBoardsCompanion data) {
@@ -3398,6 +3434,7 @@ class SessionBoardRow extends DataClass implements Insertable<SessionBoardRow> {
       tokens: data.tokens.present ? data.tokens.value : this.tokens,
       notes: data.notes.present ? data.notes.value : this.notes,
       mapId: data.mapId.present ? data.mapId.value : this.mapId,
+      boards: data.boards.present ? data.boards.value : this.boards,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
   }
@@ -3410,14 +3447,22 @@ class SessionBoardRow extends DataClass implements Insertable<SessionBoardRow> {
           ..write('tokens: $tokens, ')
           ..write('notes: $notes, ')
           ..write('mapId: $mapId, ')
+          ..write('boards: $boards, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(sessionId, accountId, tokens, notes, mapId, updatedAt);
+  int get hashCode => Object.hash(
+    sessionId,
+    accountId,
+    tokens,
+    notes,
+    mapId,
+    boards,
+    updatedAt,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -3427,6 +3472,7 @@ class SessionBoardRow extends DataClass implements Insertable<SessionBoardRow> {
           other.tokens == this.tokens &&
           other.notes == this.notes &&
           other.mapId == this.mapId &&
+          other.boards == this.boards &&
           other.updatedAt == this.updatedAt);
 }
 
@@ -3436,6 +3482,7 @@ class SessionBoardsCompanion extends UpdateCompanion<SessionBoardRow> {
   final Value<String> tokens;
   final Value<String> notes;
   final Value<String?> mapId;
+  final Value<String?> boards;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
   const SessionBoardsCompanion({
@@ -3444,6 +3491,7 @@ class SessionBoardsCompanion extends UpdateCompanion<SessionBoardRow> {
     this.tokens = const Value.absent(),
     this.notes = const Value.absent(),
     this.mapId = const Value.absent(),
+    this.boards = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -3453,6 +3501,7 @@ class SessionBoardsCompanion extends UpdateCompanion<SessionBoardRow> {
     this.tokens = const Value.absent(),
     this.notes = const Value.absent(),
     this.mapId = const Value.absent(),
+    this.boards = const Value.absent(),
     required DateTime updatedAt,
     this.rowid = const Value.absent(),
   }) : sessionId = Value(sessionId),
@@ -3464,6 +3513,7 @@ class SessionBoardsCompanion extends UpdateCompanion<SessionBoardRow> {
     Expression<String>? tokens,
     Expression<String>? notes,
     Expression<String>? mapId,
+    Expression<String>? boards,
     Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
   }) {
@@ -3473,6 +3523,7 @@ class SessionBoardsCompanion extends UpdateCompanion<SessionBoardRow> {
       if (tokens != null) 'tokens': tokens,
       if (notes != null) 'notes': notes,
       if (mapId != null) 'map_id': mapId,
+      if (boards != null) 'boards': boards,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
     });
@@ -3484,6 +3535,7 @@ class SessionBoardsCompanion extends UpdateCompanion<SessionBoardRow> {
     Value<String>? tokens,
     Value<String>? notes,
     Value<String?>? mapId,
+    Value<String?>? boards,
     Value<DateTime>? updatedAt,
     Value<int>? rowid,
   }) {
@@ -3493,6 +3545,7 @@ class SessionBoardsCompanion extends UpdateCompanion<SessionBoardRow> {
       tokens: tokens ?? this.tokens,
       notes: notes ?? this.notes,
       mapId: mapId ?? this.mapId,
+      boards: boards ?? this.boards,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
     );
@@ -3516,6 +3569,9 @@ class SessionBoardsCompanion extends UpdateCompanion<SessionBoardRow> {
     if (mapId.present) {
       map['map_id'] = Variable<String>(mapId.value);
     }
+    if (boards.present) {
+      map['boards'] = Variable<String>(boards.value);
+    }
     if (updatedAt.present) {
       map['updated_at'] = Variable<DateTime>(updatedAt.value);
     }
@@ -3533,6 +3589,7 @@ class SessionBoardsCompanion extends UpdateCompanion<SessionBoardRow> {
           ..write('tokens: $tokens, ')
           ..write('notes: $notes, ')
           ..write('mapId: $mapId, ')
+          ..write('boards: $boards, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -6197,6 +6254,7 @@ typedef $$SessionBoardsTableCreateCompanionBuilder =
       Value<String> tokens,
       Value<String> notes,
       Value<String?> mapId,
+      Value<String?> boards,
       required DateTime updatedAt,
       Value<int> rowid,
     });
@@ -6207,6 +6265,7 @@ typedef $$SessionBoardsTableUpdateCompanionBuilder =
       Value<String> tokens,
       Value<String> notes,
       Value<String?> mapId,
+      Value<String?> boards,
       Value<DateTime> updatedAt,
       Value<int> rowid,
     });
@@ -6242,6 +6301,11 @@ class $$SessionBoardsTableFilterComposer
 
   ColumnFilters<String> get mapId => $composableBuilder(
     column: $table.mapId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get boards => $composableBuilder(
+    column: $table.boards,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -6285,6 +6349,11 @@ class $$SessionBoardsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get boards => $composableBuilder(
+    column: $table.boards,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
     column: $table.updatedAt,
     builder: (column) => ColumnOrderings(column),
@@ -6314,6 +6383,9 @@ class $$SessionBoardsTableAnnotationComposer
 
   GeneratedColumn<String> get mapId =>
       $composableBuilder(column: $table.mapId, builder: (column) => column);
+
+  GeneratedColumn<String> get boards =>
+      $composableBuilder(column: $table.boards, builder: (column) => column);
 
   GeneratedColumn<DateTime> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
@@ -6355,6 +6427,7 @@ class $$SessionBoardsTableTableManager
                 Value<String> tokens = const Value.absent(),
                 Value<String> notes = const Value.absent(),
                 Value<String?> mapId = const Value.absent(),
+                Value<String?> boards = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SessionBoardsCompanion(
@@ -6363,6 +6436,7 @@ class $$SessionBoardsTableTableManager
                 tokens: tokens,
                 notes: notes,
                 mapId: mapId,
+                boards: boards,
                 updatedAt: updatedAt,
                 rowid: rowid,
               ),
@@ -6373,6 +6447,7 @@ class $$SessionBoardsTableTableManager
                 Value<String> tokens = const Value.absent(),
                 Value<String> notes = const Value.absent(),
                 Value<String?> mapId = const Value.absent(),
+                Value<String?> boards = const Value.absent(),
                 required DateTime updatedAt,
                 Value<int> rowid = const Value.absent(),
               }) => SessionBoardsCompanion.insert(
@@ -6381,6 +6456,7 @@ class $$SessionBoardsTableTableManager
                 tokens: tokens,
                 notes: notes,
                 mapId: mapId,
+                boards: boards,
                 updatedAt: updatedAt,
                 rowid: rowid,
               ),

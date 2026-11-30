@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../app/remote_providers.dart';
 import '../../data/remote/remote_table.dart';
@@ -14,9 +15,11 @@ import '../../design_system/tokens/typography.dart';
 import '../tables/providers/table_providers.dart';
 import '../tables/table_formatting.dart';
 import 'game_master_layout.dart';
+import 'models/board_set.dart';
 import 'models/board_token.dart';
 import 'models/session_seat.dart';
 import 'panels/board_panel.dart';
+import 'panels/board_switcher.dart';
 import 'panels/characters_panel.dart';
 import 'panels/clues_panel.dart';
 import 'panels/details_panel.dart';
@@ -58,6 +61,7 @@ class _GameMasterScreenState extends ConsumerState<GameMasterScreen> {
   /// Les notes se tapent lettre par lettre ; les écrire à chaque frappe
   /// ferait une transaction SQLite par caractère.
   static const _notesDebounce = Duration(milliseconds: 500);
+  static const _uuid = Uuid();
 
   /// Le mode MJ s'ouvre sur ce qu'est la séance, pas sur le plateau : on
   /// arrive ici avant la partie, pour vérifier l'heure et le lieu, bien plus
@@ -67,9 +71,13 @@ class _GameMasterScreenState extends ConsumerState<GameMasterScreen> {
   /// Plateau et notes ne s'affichent que dans leur propre volet, qui en est
   /// le seul manipulateur. Les garder hors de l'état de cet écran évite de
   /// reconstruire le rail et le tiroir à chaque image d'un glissement.
-  List<BoardToken> _tokens = const [];
+  BoardSet _boards = BoardSet.legacy();
+
+  /// Monte quand des plateaux arrivent d'un autre appareil : le volet, qui
+  /// tient ses pions pour lui, repart alors de leur etat.
+  int _boardEpoch = 0;
+
   String _notes = '';
-  String? _mapId;
   String? _accountId;
 
   /// La clé sous laquelle l'appareil range plateau et notes : la suite de la
@@ -79,10 +87,11 @@ class _GameMasterScreenState extends ConsumerState<GameMasterScreen> {
   bool _loaded = false;
   Timer? _notesTimer;
 
-  /// Une poussée que le serveur a refusée, faute de réseau le plus souvent.
-  /// Le plateau est intact sur l'appareil ; ce sont les joueurs qui regardent
-  /// une copie périmée, et c'est ce qu'on répare au retour de la connexion.
-  bool _pendingPush = false;
+  /// Une poussee a la fois : deux en vol pourraient arriver dans le desordre,
+  /// et la plus ancienne ecraserait la plus recente. Ce qui change pendant
+  /// l'envoi part juste apres.
+  bool _pushing = false;
+  bool _pushAgain = false;
 
   @override
   void initState() {
@@ -118,7 +127,7 @@ class _GameMasterScreenState extends ConsumerState<GameMasterScreen> {
     // chez ses joueurs jusqu'à son geste suivant — qui peut ne jamais venir
     // si la partie se termine sur ce plateau.
     ref.listenManual(connectivityProvider, (was, isNow) {
-      if (isNow && was == false && _pendingPush) _push();
+      if (isNow && was == false && _boards.pending) _push();
     });
   }
 
@@ -136,62 +145,132 @@ class _GameMasterScreenState extends ConsumerState<GameMasterScreen> {
   }
 
   Future<void> _load(String accountId, String seriesId) async {
-    final board =
+    final stored =
         await ref.read(sessionBoardDaoProvider).read(accountId, seriesId);
+    // Un appareil qui n'a connu qu'un plateau le retrouve, nomme comme le
+    // serveur nomme le sien.
+    final boards = BoardSet.decode(stored.boards) ??
+        BoardSet.legacy(tokens: stored.tokens, mapId: stored.mapId);
 
     if (!mounted) return;
     setState(() {
-      _tokens = BoardToken.decode(board.tokens);
-      _notes = board.notes;
-      _mapId = board.mapId;
+      _boards = boards;
+      _notes = stored.notes;
       _loaded = true;
     });
+
+    // Un autre appareil du MJ a pu avancer pendant que celui-ci dormait ; ou
+    // c'est celui-ci qui a joue hors ligne, et c'est alors a lui de parler.
+    if (boards.pending) {
+      _push();
+    } else {
+      final remote = await fetchBoardSet(ref, widget.sessionId);
+      if (remote != null && mounted) _adopt(remote);
+    }
+  }
+
+  /// Des plateaux ecrits ailleurs, par un autre appareil du MJ.
+  ///
+  /// Ignores tant que cet appareil a quelque chose a pousser : sa poussee
+  /// suivante les remplacera de toute facon, la derniere ecriture gagnant.
+  /// Et ignores s'ils ne sont pas plus recents, ce qui ecarte l'echo de ses
+  /// propres poussees.
+  void _adopt(RemoteBoardSet remote) {
+    if (!_loaded || _pushing || _boards.pending) return;
+    if (remote.revision <= _boards.revision) return;
+
+    final adopted = BoardSet.fromRemote(remote);
+    setState(() {
+      _boards = adopted;
+      _boardEpoch++;
+    });
+    _save();
+  }
+
+  /// Un changement du MJ sur cet appareil : ecrit en local, puis montre.
+  void _change(BoardSet next) {
+    _boards = next.markPending();
+    _save();
+    _push();
+  }
+
+  void _save() {
+    final accountId = _accountId;
+    final seriesId = _seriesId;
+    if (accountId == null || seriesId == null) return;
+    unawaited(
+      ref
+          .read(sessionBoardDaoProvider)
+          .saveBoards(accountId, seriesId, _boards.encode()),
+    );
   }
 
   /// Sans `setState` : rien d'autre à l'écran ne montre les pions, et le
   /// volet qui vient de les changer les a déjà dessinés.
-  void _persistTokens(List<BoardToken> tokens) {
-    _tokens = tokens;
-
-    final accountId = _accountId;
-    final seriesId = _seriesId;
-    if (accountId == null || seriesId == null) return;
-    unawaited(
-      ref.read(sessionBoardDaoProvider).saveTokens(
-            accountId,
-            seriesId,
-            BoardToken.encode(tokens),
-          ),
-    );
-    _push();
+  void _persistTokens(String boardId, List<BoardToken> tokens) {
+    final board = _boards.byId(boardId);
+    if (board == null) return;
+    _change(_boards.replace(board.copyWith(tokens: tokens)));
   }
 
-  void _persistMap(String mapId) {
-    _mapId = mapId;
-
-    final accountId = _accountId;
-    final seriesId = _seriesId;
-    if (accountId == null || seriesId == null) return;
-    unawaited(
-      ref.read(sessionBoardDaoProvider).saveMap(accountId, seriesId, mapId),
-    );
-    _push();
+  void _persistMap(String boardId, String mapId) {
+    final board = _boards.byId(boardId);
+    if (board == null) return;
+    _change(_boards.replace(board.copyWith(mapId: mapId)));
   }
 
-  /// Montre le plateau aux joueurs qui le regardent, après l'avoir écrit sur
-  /// l'appareil et jamais avant : le local est la vérité, le serveur la copie.
+  void _selectBoard(String id) {
+    if (id == _boards.currentId) return;
+    setState(() => _change(_boards.show(id)));
+  }
+
+  void _addBoard(String name) {
+    final board = BoardEntry(id: _uuid.v4(), name: name);
+    setState(() => _change(_boards.add(board)));
+  }
+
+  void _renameBoard(String id, String name) {
+    final board = _boards.byId(id);
+    if (board == null) return;
+    setState(() => _change(_boards.replace(board.copyWith(name: name))));
+  }
+
+  void _removeBoard(String id) {
+    setState(() => _change(_boards.remove(id)));
+  }
+
+  /// Montre les plateaux aux joueurs qui les regardent, après les avoir
+  /// écrits sur l'appareil et jamais avant : le local est la vérité, le
+  /// serveur la copie.
   ///
   /// Sans attendre la réponse. Le MJ vient de déposer un pion et n'a pas à
-  /// patienter le temps d'un aller-retour ; en cas d'échec on retient
-  /// seulement qu'il reste quelque chose à pousser.
+  /// patienter le temps d'un aller-retour ; en cas d'échec les plateaux
+  /// restent en attente, et le retour du réseau les renvoie.
   void _push() {
+    if (_pushing) {
+      _pushAgain = true;
+      return;
+    }
+    _pushing = true;
+    final sent = _boards;
+
     unawaited(
-      pushSessionBoard(
-        ref,
-        sessionId: widget.sessionId,
-        tokens: BoardToken.encode(_tokens),
-        mapId: _mapId,
-      ).then((pushed) => _pendingPush = !pushed),
+      pushBoardSet(ref, sessionId: widget.sessionId, set: sent.toRemote())
+          .then((remote) {
+        _pushing = false;
+        if (!mounted) return;
+
+        final again = _pushAgain;
+        _pushAgain = false;
+        if (remote == null) return;
+
+        _boards = _boards.confirmed(
+          remote.revision,
+          stillPending: !identical(_boards, sent),
+        );
+        _save();
+        if (again || _boards.pending) _push();
+      }),
     );
   }
 
@@ -232,6 +311,16 @@ class _GameMasterScreenState extends ConsumerState<GameMasterScreen> {
     // après un changement de rôle, ou parce qu'on a confié la table en pleine
     // partie — retombe sur le sien.
     final panel = seat.panels.contains(_panel) ? _panel : seat.landing;
+
+    // Ecoute pendant tout le mode MJ, pas seulement sur le volet du plateau :
+    // un plateau change depuis la tablette doit l'etre ici aussi quand on y
+    // revient.
+    if (seat.isGameMaster) {
+      ref.listen(liveBoardSetProvider(widget.sessionId), (_, next) {
+        final remote = next.value;
+        if (remote != null) _adopt(remote);
+      });
+    }
 
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -305,14 +394,7 @@ class _GameMasterScreenState extends ConsumerState<GameMasterScreen> {
         // sur son appareil, et celui que le joueur regarde, qui arrive du
         // serveur. Le même widget les dessine.
         GameMasterPanel.board => seat.isGameMaster
-            ? BoardPanel(
-                session: session,
-                initialTokens: _tokens,
-                initialMapId: _mapId,
-                compact: compact,
-                onTokensPersisted: _persistTokens,
-                onMapPersisted: _persistMap,
-              )
+            ? _gameMasterBoard(session, compact: compact)
             : WatchedBoardPanel(
                 sessionId: widget.sessionId,
                 compact: compact,
@@ -342,6 +424,38 @@ class _GameMasterScreenState extends ConsumerState<GameMasterScreen> {
             onChanged: _onNotesChanged,
           ),
       };
+
+  /// Les plateaux prepares, puis celui que le MJ dispose et que voit la table.
+  Widget _gameMasterBoard(RemoteGameSession session, {required bool compact}) {
+    final viewed = _boards.current;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        BoardSwitcher(
+          boards: _boards,
+          compact: compact,
+          onSelect: _selectBoard,
+          onAdd: _addBoard,
+          onRename: _renameBoard,
+          onRemove: _removeBoard,
+        ),
+        Expanded(
+          // Un volet par plateau : il tient ses pions pour lui, et repartir
+          // de zero est ce qu'on veut en passant d'un plateau a l'autre.
+          child: BoardPanel(
+            key: ValueKey('${viewed.id}#$_boardEpoch'),
+            session: session,
+            initialTokens: viewed.tokens,
+            initialMapId: viewed.mapId,
+            compact: compact,
+            onTokensPersisted: (tokens) => _persistTokens(viewed.id, tokens),
+            onMapPersisted: (mapId) => _persistMap(viewed.id, mapId),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class _Rail extends StatelessWidget {

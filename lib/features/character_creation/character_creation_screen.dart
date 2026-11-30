@@ -100,14 +100,12 @@ class _CharacterCreationScreenState
 
   @override
   Widget build(BuildContext context) {
-    // Switching creation mode resets the whole draft (see
-    // `selectedCreationModeProvider`/`characterCreationProvider.build()`) —
-    // the name/description fields are local `TextEditingController`s, so
-    // they need clearing explicitly to stay in sync.
+    // Switching creation mode resets what the mode decides (see
+    // `characterCreationProvider.build()`), but keeps the name and the
+    // description: their controllers are left alone. The global attribute
+    // fields belong to the mode, and go with it.
     ref.listen(selectedCreationModeIdProvider, (previous, next) {
       if (previous != null && previous != next) {
-        _nameController.clear();
-        _descriptionController.clear();
         for (final controller in _attributeControllers.values) {
           controller.dispose();
         }

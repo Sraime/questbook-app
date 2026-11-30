@@ -1214,9 +1214,34 @@ fonctionnalité. Le MJ en ajoute, en corrige et en retire ; toucher une carte
 rouvre le formulaire rempli, pour qu'une coquille ne force pas à tout retaper.
 
 Ils vivent **sur le serveur**, contrairement au plateau et aux notes, et sont
-attachés à la **session** : ce qu'on prépare pour une veillée n'est pas ce
-qu'on prépare pour la suivante. Le revers est qu'ils ne se lisent pas hors
-ligne, et le volet le dit plutôt que d'afficher une liste vide.
+attachés à la **suite** de la session (ci-dessous) : ce qu'on prépare pour une
+histoire n'est pas ce qu'on prépare pour une autre. Le revers est qu'ils ne se
+lisent pas hors ligne, et le volet le dit plutôt que d'afficher une liste vide.
+
+#### Poursuivre une session
+
+Un scénario tient rarement en une soirée. En proposant une session, le MJ
+choisit « Suite de » parmi les séances passées de la table — la plus récente
+de chaque suite, et d'emblée la toute dernière jouée, puisque c'est presque
+toujours elle qu'on poursuit. « Non, une nouvelle histoire » repart de zéro. Le
+champ n'apparaît pas tant que la table n'a rien joué.
+
+Les séances d'une même suite partagent **tout** ce que le MJ prépare : PNJ et
+leurs pions, indices et à qui ils ont été ouverts, scénario, plateau et notes.
+Modifier l'un depuis n'importe laquelle le modifie pour toutes. Une suite joue
+donc le scénario de la séance qu'elle poursuit, et le formulaire le dit au
+lieu de proposer d'en choisir un autre ; changer le scénario d'une séance déjà
+suivie le change pour toutes, ce que le formulaire annonce aussi.
+
+Le serveur donne à chaque séance un `seriesId`, l'id de la première de sa
+suite (le sien si elle ne poursuit rien). L'appareil range plateau et notes
+sous cet id dans `session_boards`, et non sous l'id de la soirée : c'est ce
+qui fait qu'une suite rouvre le plateau là où on l'avait laissé. Comme une
+séance qui ne poursuit rien porte son propre id, les plateaux enregistrés
+avant cette fonctionnalité sont retrouvés sans migration locale.
+
+Restent propres à chaque soirée : les réponses des joueurs, le pion de leur
+investigateur, le lien de projection.
 
 Les routes sont réservées au MJ, lectures comprises : ce qu'il a écrit est
 exactement ce que ses joueurs ne doivent pas savoir. `GET /sessions/:id` ne les

@@ -163,7 +163,9 @@ void main() {
     expect(find.textContaining('le trousseau a refuse'), findsOneWidget);
     expect(find.text('J’accepte'), findsOneWidget);
 
-    // Et la sortie repond de nouveau.
+    // Et la sortie repond de nouveau. L'erreur affichee la pousse sous le
+    // bord : l'ecran defile, et c'est ce que ferait le joueur.
+    await tester.ensureVisible(find.text('Non merci, me déconnecter'));
     await tester.tap(find.text('Non merci, me déconnecter'));
     await tester.pumpAndSettle();
     expect(find.text('Avant de t’asseoir'), findsNothing);

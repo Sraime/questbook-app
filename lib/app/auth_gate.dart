@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../features/auth/choose_name_screen.dart';
 import '../features/auth/login_screen.dart';
 import '../features/auth/terms_screen.dart';
 import '../features/tables/invitation_link.dart';
@@ -50,6 +51,10 @@ class AuthGate extends ConsumerWidget {
             // predate the terms meet this screen on their next start, since
             // nobody consented on their behalf.
             final account when !account.hasAcceptedTerms => const TermsScreen(),
+            // Après l'accord, et pas avant : le pseudo est ce que les autres
+            // tables liront, et l'écran d'accord vient de le dire.
+            final account when account.needsDisplayName =>
+              const ChooseNameScreen(),
             _ => InvitationLinkHandler(child: child),
           },
           loading: () => const SplashScreen(),

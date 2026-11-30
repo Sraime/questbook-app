@@ -424,11 +424,13 @@ class RemoteGameSession {
     required this.attendances,
     required this.myStatus,
     required this.myCharacter,
+    String? seriesId,
     this.scenarioId,
     this.scenario,
     DateTime? closesAt,
     DateTime? answersCloseAt,
-  })  : closesAt = closesAt ?? startsAt.add(const Duration(hours: 24)),
+  })  : seriesId = seriesId ?? id,
+        closesAt = closesAt ?? startsAt.add(const Duration(hours: 24)),
         answersCloseAt = answersCloseAt ?? startsAt;
 
   factory RemoteGameSession.fromJson(Map<String, dynamic> json) => RemoteGameSession(
@@ -448,6 +450,7 @@ class RemoteGameSession {
             : RemoteAttendanceCharacter.fromJson(
                 (json['myCharacter'] as Map).cast<String, dynamic>(),
               ),
+        seriesId: json['seriesId'] as String?,
         scenarioId: json['scenarioId'] as String?,
         scenario: json['scenario'] == null
             ? null
@@ -473,6 +476,13 @@ class RemoteGameSession {
 
   /// The character the signed-in member is bringing, once they have said.
   final RemoteAttendanceCharacter? myCharacter;
+
+  /// La suite de la séance : l'id de la première, le sien si elle ne poursuit
+  /// rien. Les séances d'une suite partagent PNJ, indices, plateau et notes ;
+  /// c'est donc sous cet id, pas sous [id], que l'appareil range ce qu'il en
+  /// garde. Absent d'un cache d'avant les suites, il retombe sur [id], qui
+  /// était alors la seule clé.
+  final String seriesId;
 
   final String? scenarioId;
   final RemoteSessionScenario? scenario;

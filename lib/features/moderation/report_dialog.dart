@@ -123,7 +123,7 @@ class _ReportFormState extends ConsumerState<_ReportForm> {
         const SizedBox(height: QBSpace.s2),
         Text(
           'Ce que tu écris part à notre équipe, avec une copie du contenu '
-          'tel qu’il est en ce moment. Nous répondons sous 24 heures.',
+          'tel qu’il est en ce moment. Nous l’examinons sous 24 heures.',
           style: QBType.body().copyWith(
             fontSize: QBType.xs,
             color: QBColors.ink500,

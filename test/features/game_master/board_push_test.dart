@@ -308,6 +308,10 @@ void main() {
     expect(api.pushes.single.boards.single.mapId, 'cave');
   });
 
+  String? shownBoard(WidgetTester tester) => tester
+      .widget<DropdownButton<String>>(find.byType(DropdownButton<String>))
+      .value;
+
   Future<void> createBoard(WidgetTester tester, String name) async {
     await tester.tap(find.bySemanticsLabel('Nouveau plateau'));
     await tester.pumpAndSettle();
@@ -336,14 +340,13 @@ void main() {
     await openBoard(tester);
     await createBoard(tester, 'La crypte');
 
-    await tester.tap(find.text('Plateau principal'));
+    await tester.tap(find.byType(DropdownButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Plateau principal').last);
     await tester.pumpAndSettle();
 
     expect(api.pushes.last.currentBoardId, 'principal');
-    expect(
-      tester.getSemantics(find.bySemanticsLabel('Plateau principal')),
-      isSemantics(isSelected: true),
-    );
+    expect(shownBoard(tester), 'principal');
   });
 
   testWidgets('un plateau montré depuis un autre appareil est montré ici aussi',
@@ -371,10 +374,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    expect(
-      tester.getSemantics(find.bySemanticsLabel('La crypte')),
-      isSemantics(isSelected: true),
-    );
+    expect(shownBoard(tester), 'crypte');
   });
 
   testWidgets('un appareil en retard reprend les plateaux du serveur',

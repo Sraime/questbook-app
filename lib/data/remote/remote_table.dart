@@ -381,6 +381,56 @@ class RemoteSessionBoard {
   final int revision;
 }
 
+/// Un des plateaux que le MJ prepare, tel que le serveur le garde : les pions
+/// en JSON opaque, comme pour [RemoteSessionBoard].
+class RemoteBoardEntry {
+  const RemoteBoardEntry({
+    required this.id,
+    required this.name,
+    required this.tokens,
+    required this.mapId,
+  });
+
+  factory RemoteBoardEntry.fromJson(Map<String, dynamic> json) =>
+      RemoteBoardEntry(
+        id: json['id'] as String,
+        name: json['name'] as String,
+        tokens: json['tokens'] as String? ?? '[]',
+        mapId: json['mapId'] as String?,
+      );
+
+  final String id;
+  final String name;
+  final String tokens;
+  final String? mapId;
+
+  Map<String, dynamic> toJson() =>
+      {'id': id, 'name': name, 'tokens': tokens, 'mapId': mapId};
+}
+
+/// Tous les plateaux d'une suite et le courant. Le MJ seul les lit : leurs
+/// noms disent ce qui attend la table.
+class RemoteBoardSet {
+  const RemoteBoardSet({
+    required this.boards,
+    required this.currentBoardId,
+    required this.revision,
+  });
+
+  factory RemoteBoardSet.fromJson(Map<String, dynamic> json) => RemoteBoardSet(
+        boards: [
+          for (final board in json['boards'] as List<dynamic>)
+            RemoteBoardEntry.fromJson((board as Map).cast<String, dynamic>()),
+        ],
+        currentBoardId: json['currentBoardId'] as String,
+        revision: json['revision'] as int? ?? 0,
+      );
+
+  final List<RemoteBoardEntry> boards;
+  final String currentBoardId;
+  final int revision;
+}
+
 /// Le lien public qui projette le plateau d'une séance sur l'écran de la
 /// salle.
 ///

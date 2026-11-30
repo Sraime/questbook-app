@@ -347,6 +347,29 @@ class SessionApi {
     );
   }
 
+  /// Tous les plateaux que prepare le MJ, et le courant.
+  Future<RemoteBoardSet> boardSet(String sessionId) {
+    return _client.send(
+      (dio) => dio.get<dynamic>('/sessions/$sessionId/boards'),
+      parse: _parseBoardSet,
+    );
+  }
+
+  /// Remonte tous les plateaux d'un bloc. Changer de plateau courant n'est
+  /// rien d'autre que cet envoi avec un autre `currentBoardId`.
+  Future<RemoteBoardSet> pushBoardSet(String sessionId, RemoteBoardSet set) {
+    return _client.send(
+      (dio) => dio.put<dynamic>(
+        '/sessions/$sessionId/boards',
+        data: {
+          'boards': [for (final board in set.boards) board.toJson()],
+          'currentBoardId': set.currentBoardId,
+        },
+      ),
+      parse: _parseBoardSet,
+    );
+  }
+
   // --- Mode projection ---
 
   /// Un nouveau lien public, qui révoque le précédent et éteint ses écrans.
@@ -384,4 +407,7 @@ class SessionApi {
 
   RemoteSessionBoard _parseBoard(Object? data) =>
       RemoteSessionBoard.fromJson((data as Map).cast<String, dynamic>());
+
+  RemoteBoardSet _parseBoardSet(Object? data) =>
+      RemoteBoardSet.fromJson((data as Map).cast<String, dynamic>());
 }

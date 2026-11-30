@@ -141,7 +141,8 @@ class _TermsScreenState extends ConsumerState<TermsScreen> {
                     Text(
                       'Le harcèlement, les propos haineux et le contenu '
                       'illégal n’y ont pas leur place. Un contenu signalé est '
-                      'examiné sous 24 heures, et le compte fautif est fermé.',
+                      'examiné sous 24 heures par une personne, qui peut '
+                      'avertir, suspendre ou fermer le compte fautif.',
                       style: QBType.body().copyWith(
                         fontSize: QBType.sm,
                         color: QBColors.textBody,

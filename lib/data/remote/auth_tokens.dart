@@ -16,6 +16,7 @@ class AuthUser {
     this.pictureUrl,
     this.termsAcceptedAt,
     this.legalChanges = const {},
+    this.needsDisplayName = false,
   });
 
   factory AuthUser.fromJson(Map<String, dynamic> json) => AuthUser(
@@ -31,6 +32,7 @@ class AuthUser {
           for (final wire in json['legalChanges'] as List? ?? const [])
             ?LegalDocument.fromWire(wire),
         },
+        needsDisplayName: json['needsDisplayName'] == true,
       );
 
   final String id;
@@ -54,6 +56,11 @@ class AuthUser {
   /// dit ce qu'il redemande. Vide pour un compte qui n'a encore rien
   /// accepté.
   final Set<LegalDocument> legalChanges;
+
+  /// Vrai pour un compte neuf qui n'a pas encore choisi son pseudo : l'app
+  /// le lui demande juste après son accord. Faux par défaut, pour qu'un
+  /// serveur qui ne connaît pas encore la question ne barre rien.
+  final bool needsDisplayName;
 
   /// What the UI shows: the display name, falling back to the part of the
   /// email before the `@`, then to the server's own word for a nameless

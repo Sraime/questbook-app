@@ -71,6 +71,11 @@ class _GameMasterScreenState extends ConsumerState<GameMasterScreen> {
   String _notes = '';
   String? _mapId;
   String? _accountId;
+
+  /// La clé sous laquelle l'appareil range plateau et notes : la suite de la
+  /// séance, pas la soirée, pour qu'une suite reprenne où l'on s'était
+  /// arrêté. Inconnue tant que la table n'a pas répondu.
+  String? _seriesId;
   bool _loaded = false;
   Timer? _notesTimer;
 
@@ -89,7 +94,21 @@ class _GameMasterScreenState extends ConsumerState<GameMasterScreen> {
         final id = next.value?.id;
         if (id == null || id == _accountId) return;
         _accountId = id;
-        unawaited(_load(id));
+        _loadWhenReady();
+      },
+      fireImmediately: true,
+    );
+
+    ref.listenManual(
+      tableDetailProvider(widget.tableId),
+      (previous, next) {
+        final seriesId = next.value?.sessions
+            .where((entry) => entry.id == widget.sessionId)
+            .firstOrNull
+            ?.seriesId;
+        if (seriesId == null || seriesId == _seriesId) return;
+        _seriesId = seriesId;
+        _loadWhenReady();
       },
       fireImmediately: true,
     );
@@ -109,10 +128,16 @@ class _GameMasterScreenState extends ConsumerState<GameMasterScreen> {
     super.dispose();
   }
 
-  Future<void> _load(String accountId) async {
-    final board = await ref
-        .read(sessionBoardDaoProvider)
-        .read(accountId, widget.sessionId);
+  void _loadWhenReady() {
+    final accountId = _accountId;
+    final seriesId = _seriesId;
+    if (accountId == null || seriesId == null) return;
+    unawaited(_load(accountId, seriesId));
+  }
+
+  Future<void> _load(String accountId, String seriesId) async {
+    final board =
+        await ref.read(sessionBoardDaoProvider).read(accountId, seriesId);
 
     if (!mounted) return;
     setState(() {
@@ -129,11 +154,12 @@ class _GameMasterScreenState extends ConsumerState<GameMasterScreen> {
     _tokens = tokens;
 
     final accountId = _accountId;
-    if (accountId == null) return;
+    final seriesId = _seriesId;
+    if (accountId == null || seriesId == null) return;
     unawaited(
       ref.read(sessionBoardDaoProvider).saveTokens(
             accountId,
-            widget.sessionId,
+            seriesId,
             BoardToken.encode(tokens),
           ),
     );
@@ -144,11 +170,10 @@ class _GameMasterScreenState extends ConsumerState<GameMasterScreen> {
     _mapId = mapId;
 
     final accountId = _accountId;
-    if (accountId == null) return;
+    final seriesId = _seriesId;
+    if (accountId == null || seriesId == null) return;
     unawaited(
-      ref
-          .read(sessionBoardDaoProvider)
-          .saveMap(accountId, widget.sessionId, mapId),
+      ref.read(sessionBoardDaoProvider).saveMap(accountId, seriesId, mapId),
     );
     _push();
   }
@@ -175,11 +200,10 @@ class _GameMasterScreenState extends ConsumerState<GameMasterScreen> {
     _notesTimer?.cancel();
     _notesTimer = Timer(_notesDebounce, () {
       final accountId = _accountId;
-      if (accountId == null) return;
+      final seriesId = _seriesId;
+      if (accountId == null || seriesId == null) return;
       unawaited(
-        ref
-            .read(sessionBoardDaoProvider)
-            .saveNotes(accountId, widget.sessionId, value),
+        ref.read(sessionBoardDaoProvider).saveNotes(accountId, seriesId, value),
       );
     });
   }

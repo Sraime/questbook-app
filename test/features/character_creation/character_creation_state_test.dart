@@ -74,6 +74,18 @@ void main() {
     expect(state.allCharacteristicsRolled, isFalse);
   });
 
+  test('l’âge reste vide tant que le joueur ne le saisit pas', () {
+    expect(CharacterCreationState.initial(simplifie).globalAttributeValues, isNot(contains('age')));
+
+    final container = _containerFor(simplifie);
+    addTearDown(container.dispose);
+    final notifier = container.read(characterCreationProvider.notifier);
+
+    notifier.setGlobalAttributeValue('age', 42);
+    notifier.clearGlobalAttributeValue('age');
+    expect(container.read(characterCreationProvider).globalAttributeValues, isNot(contains('age')));
+  });
+
   test('age input is clamped to the configured min/max', () {
     final container = _containerFor(simplifie);
     addTearDown(container.dispose);

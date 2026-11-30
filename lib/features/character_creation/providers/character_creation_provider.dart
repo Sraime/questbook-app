@@ -52,11 +52,13 @@ class CharacterCreationState {
           for (final c in config.characterSheet.choiceCharacteristics)
             c.key: c.defaultChoiceIndex,
         },
+        // A number (CoC7: age) starts empty rather than on its minimum: a
+        // five-year-old investigator is nobody's intent, and the player
+        // may leave it out entirely. Only choices get a default.
         globalAttributeValues: {
           for (final a in config.characterSheet.globalAttributes)
-            a.key: a.type == GlobalAttributeType.choice
-                ? (a.choices.isEmpty ? 0 : (a.choices.length - 1) ~/ 2)
-                : (a.min ?? 0),
+            if (a.type == GlobalAttributeType.choice)
+              a.key: a.choices.isEmpty ? 0 : (a.choices.length - 1) ~/ 2,
         },
       );
 
@@ -301,6 +303,13 @@ class CharacterCreationNotifier extends Notifier<CharacterCreationState> {
     state = state.copyWith(globalAttributeValues: updated);
   }
 
+  /// Leaves an integer global attribute unanswered again, as when the player
+  /// empties its field: the investigator is then created without it.
+  void clearGlobalAttributeValue(String key) {
+    final updated = Map<String, int>.from(state.globalAttributeValues)..remove(key);
+    state = state.copyWith(globalAttributeValues: updated);
+  }
+
   /// Rolls [key] using the active universe's dice formula for that
   /// characteristic.
   CharacteristicRoll rollCharacteristic(String key) {
@@ -423,6 +432,7 @@ class CharacterCreationNotifier extends Notifier<CharacterCreationState> {
       }
       var attributeOrder = 0;
       for (final a in config.characterSheet.globalAttributes) {
+        if (!state.globalAttributeValues.containsKey(a.key)) continue;
         stats.add(_draftStat(
           kind: StatKind.attribute,
           key: a.key,

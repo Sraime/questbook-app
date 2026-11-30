@@ -38,10 +38,10 @@ class _CharacterCreationScreenState
   /// Lazily creates (and remembers) the text controller for an integer
   /// [GlobalAttributeConfig] (e.g. age) — cleared alongside the name/
   /// description controllers whenever the universe/creation mode changes.
-  TextEditingController _attributeController(String key, int initialValue) {
+  TextEditingController _attributeController(String key, int? initialValue) {
     return _attributeControllers.putIfAbsent(
       key,
-      () => TextEditingController(text: initialValue.toString()),
+      () => TextEditingController(text: initialValue?.toString() ?? ''),
     );
   }
 
@@ -231,7 +231,7 @@ class _CharacterCreationScreenState
                         label: a.name,
                         controller: _attributeController(
                           a.key,
-                          state.globalAttributeValues[a.key] ?? 0,
+                          state.globalAttributeValues[a.key],
                         ),
                         focusNode: _attributeFocusNode(a.key),
                         keyboardType: TextInputType.number,
@@ -243,7 +243,12 @@ class _CharacterCreationScreenState
                             ? 'Entre ${a.min ?? '…'} et ${a.max ?? '…'}'
                             : null,
                         onChanged: (value) {
-                          if (value.isEmpty) return;
+                          if (value.isEmpty) {
+                            ref
+                                .read(characterCreationProvider.notifier)
+                                .clearGlobalAttributeValue(a.key);
+                            return;
+                          }
                           final parsed = int.tryParse(value);
                           if (parsed == null) return;
                           ref

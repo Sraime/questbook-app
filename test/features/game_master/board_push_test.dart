@@ -114,10 +114,18 @@ void main() {
     scenario: null,
   );
 
-  Future<_RecordingSessionApi> pumpGameMaster(WidgetTester tester) async {
+  late AppDatabase db;
+
+  Future<_RecordingSessionApi> pumpGameMaster(
+    WidgetTester tester, {
+    List<RemoteGameSession>? sessions,
+    String sessionId = 'session-1',
+    Future<void> Function(SessionBoardDao dao)? before,
+  }) async {
     final api = _RecordingSessionApi();
-    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    db = AppDatabase.forTesting(NativeDatabase.memory());
     addTearDown(db.close);
+    await before?.call(SessionBoardDao(db));
 
     // Une tablette : le mode MJ y déploie son rail, et le plateau y a la
     // place qu'un glissement demande.
@@ -133,7 +141,8 @@ void main() {
         boardCatalogueProvider.overrideWithValue(boardAssetSections),
         canWriteProvider.overrideWithValue(true),
         tableDetailProvider.overrideWith(
-          (ref, tableId) async => TableDetail(table: table, sessions: [session]),
+          (ref, tableId) async =>
+              TableDetail(table: table, sessions: sessions ?? [session]),
         ),
       ],
     );
@@ -145,8 +154,8 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: const MaterialApp(
-          home: GameMasterScreen(tableId: 'table-1', sessionId: 'session-1'),
+        child: MaterialApp(
+          home: GameMasterScreen(tableId: 'table-1', sessionId: sessionId),
         ),
       ),
     );
@@ -236,5 +245,38 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(api.pushes, hasLength(1));
+  });
+
+  testWidgets('une suite reprend le plateau de la séance qu’elle poursuit',
+      (tester) async {
+    final next = RemoteGameSession(
+      id: 'session-2',
+      tableId: 'table-1',
+      title: 'Chapitre IV — La crypte',
+      description: null,
+      startsAt: now.add(const Duration(days: 9)),
+      location: 'Chez Marie',
+      status: 'scheduled',
+      attendances: const [],
+      myStatus: null,
+      myCharacter: null,
+      seriesId: 'session-1',
+    );
+
+    final api = await pumpGameMaster(
+      tester,
+      sessions: [session, next],
+      sessionId: 'session-2',
+      before: (dao) => dao.saveMap('gm-1', 'session-1', 'cave'),
+    );
+    await openBoard(tester);
+    await dropToken(tester);
+
+    final dao = SessionBoardDao(db);
+    final series = await dao.read('gm-1', 'session-1');
+    expect(series.mapId, 'cave');
+    expect(series.tokens, startsWith('[{'));
+    expect((await dao.read('gm-1', 'session-2')).tokens, isNot(startsWith('[{')));
+    expect(api.pushes.single.mapId, 'cave');
   });
 }

@@ -240,9 +240,27 @@ class CharacterCreationState {
 const _unset = Object();
 
 class CharacterCreationNotifier extends Notifier<CharacterCreationState> {
+  /// Rebuilt whenever the player switches creation mode. Only what the mode
+  /// decides starts over (characteristics, skills, global attributes); what
+  /// they wrote about who the investigator is survives the switch. So does
+  /// the occupation, when the new mode offers one by that name — its point
+  /// budget and choice slots are the new mode's, and start empty.
   @override
-  CharacterCreationState build() =>
-      CharacterCreationState.initial(ref.watch(selectedCreationModeProvider));
+  CharacterCreationState build() {
+    final config = ref.watch(selectedCreationModeProvider);
+    final fresh = CharacterCreationState.initial(config);
+    final previous = stateOrNull;
+    if (previous == null) return fresh;
+
+    final occupation = config.characterSheet.occupationByName(previous.occupation);
+    return fresh.copyWith(
+      name: previous.name,
+      description: previous.description,
+      occupation: occupation?.name,
+      occupationSkillChoiceSelections:
+          List<String?>.filled(occupation?.occupationSkillChoices ?? 0, null),
+    );
+  }
 
   void setName(String value) => state = state.copyWith(name: value);
 

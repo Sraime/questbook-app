@@ -11,18 +11,55 @@ import 'package:questbook/features/character_creation/providers/character_creati
 
 void main() {
   late CreationModeConfig simplifie;
+  late CreationModeConfig classique;
 
   setUpAll(() {
     final universeRaw =
         File('assets/universes/universe_call_of_cthulhu.json').readAsStringSync();
     final universe = UniverseConfig.fromJson(jsonDecode(universeRaw) as Map<String, dynamic>);
-    final entry = universe.creationModes.firstWhere((c) => c.id == 'call_of_cthulhu_simplifie');
-    final modeRaw =
-        File('assets/universes/${entry.configurationFile}').readAsStringSync();
-    simplifie = buildCreationModeConfig(
-      universe,
-      entry,
-      jsonDecode(modeRaw) as Map<String, dynamic>,
+    CreationModeConfig load(String id) {
+      final entry = universe.creationModes.firstWhere((c) => c.id == id);
+      final modeRaw =
+          File('assets/universes/${entry.configurationFile}').readAsStringSync();
+      return buildCreationModeConfig(
+        universe,
+        entry,
+        jsonDecode(modeRaw) as Map<String, dynamic>,
+      );
+    }
+
+    simplifie = load('call_of_cthulhu_simplifie');
+    classique = load('call_of_cthulhu_classique');
+  });
+
+  test('changer de mode garde le nom, la description et l’occupation', () {
+    final container = ProviderContainer(
+      overrides: [
+        availableCreationModesProvider.overrideWithValue([simplifie, classique]),
+        selectedCreationModeIdProvider
+            .overrideWith(() => SelectedCreationModeIdNotifier(simplifie.id)),
+      ],
+    );
+    addTearDown(container.dispose);
+    final notifier = container.read(characterCreationProvider.notifier);
+    final occupation = simplifie.characterSheet.occupations.first.name;
+
+    notifier.setName('Harvey Walters');
+    notifier.setDescription('Journaliste à Boston');
+    notifier.setOccupation(occupation);
+    notifier.setGlobalAttributeValue('age', 42);
+
+    container.read(selectedCreationModeIdProvider.notifier).select(classique.id);
+    final state = container.read(characterCreationProvider);
+
+    expect(state.config.id, classique.id);
+    expect(state.name, 'Harvey Walters');
+    expect(state.description, 'Journaliste à Boston');
+    expect(state.occupation, occupation);
+    // Ce que le mode décide repart de zéro.
+    expect(
+      state.globalAttributeValues['age'],
+      CharacterCreationState.initial(classique).globalAttributeValues['age'],
     );
   });
 

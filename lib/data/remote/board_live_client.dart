@@ -48,13 +48,29 @@ class BoardLiveClient {
   Stream<RemoteSessionBoard> watch(
     String sessionId, {
     required Future<String?> Function() accessToken,
+  }) =>
+      _watch(sessionId, accessToken: accessToken, decode: _decode);
+
+  /// Tous les plateaux, que le serveur n'envoie qu'aux appareils du MJ : un
+  /// MJ qui change de plateau sur sa tablette le voit changer ici. Le meme
+  /// canal que [watch], qui se reconnecte de la meme facon.
+  Stream<RemoteBoardSet> watchSet(
+    String sessionId, {
+    required Future<String?> Function() accessToken,
+  }) =>
+      _watch(sessionId, accessToken: accessToken, decode: _decodeSet);
+
+  Stream<T> _watch<T>(
+    String sessionId, {
+    required Future<String?> Function() accessToken,
+    required T? Function(Object? event) decode,
   }) async* {
     while (true) {
       final token = await accessToken();
       // Sans jeton, rien à écouter : inutile de marteler le serveur.
       if (token == null) return;
 
-      final messages = StreamController<RemoteSessionBoard>();
+      final messages = StreamController<T>();
       IOWebSocketChannel? channel;
 
       try {
@@ -70,8 +86,8 @@ class BoardLiveClient {
 
         channel.stream.listen(
           (event) {
-            final board = _decode(event);
-            if (board != null) messages.add(board);
+            final decoded = decode(event);
+            if (decoded != null) messages.add(decoded);
           },
           onError: (_) => messages.close(),
           onDone: messages.close,
@@ -90,7 +106,7 @@ class BoardLiveClient {
       // qu'un plateau partagé ne doit pas laisser croire. Le bandeau tombe de
       // lui-même à la reconnexion, que le serveur ouvre en renvoyant le
       // plateau entier.
-      yield* Stream<RemoteSessionBoard>.error(const BoardInterrupted());
+      yield* Stream<T>.error(const BoardInterrupted());
 
       // La boucle reprend après une pause : un serveur qui refuse la
       // connexion la refuserait tout autant si on la retentait aussitôt, en
@@ -120,6 +136,23 @@ class BoardLiveClient {
       if (board is! Map) return null;
 
       return RemoteSessionBoard.fromJson(board.cast<String, dynamic>());
+    } catch (_) {
+      return null;
+    }
+  }
+
+  RemoteBoardSet? _decodeSet(Object? event) {
+    if (event is! String) return null;
+
+    try {
+      final decoded = jsonDecode(event);
+      if (decoded is! Map) return null;
+      if (decoded['type'] != 'boards') return null;
+
+      final set = decoded['set'];
+      if (set is! Map) return null;
+
+      return RemoteBoardSet.fromJson(set.cast<String, dynamic>());
     } catch (_) {
       return null;
     }

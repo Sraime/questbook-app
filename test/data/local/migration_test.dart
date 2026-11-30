@@ -45,9 +45,15 @@ void main() {
     );
   }
 
+  /// Toutes les versions jusqu'a la 8 precedent les plateaux multiples.
+  void dropBoardSets(raw.Database db) {
+    db.execute('ALTER TABLE session_boards DROP COLUMN boards');
+  }
+
   /// Every version up to 7 predates the local revision counter, so each
   /// fixture below has to take it back off.
   void dropRevision(raw.Database db) {
+    dropBoardSets(db);
     db.execute('ALTER TABLE characters DROP COLUMN revision');
   }
 
@@ -155,7 +161,7 @@ void main() {
 
     final version = await db.customSelect('PRAGMA user_version').getSingle();
 
-    expect(version.data.values.first, 8);
+    expect(version.data.values.first, 9);
   });
 
   /// Rewinds the file to schema version 2, which still carried the local-only
@@ -241,7 +247,7 @@ void main() {
     expect(await db.select(db.remoteCache).get(), hasLength(1));
   });
 
-  test('upgrades straight from v1 to v8, mockup dropped and cache opened',
+  test('upgrades straight from v1 to v9, mockup dropped and cache opened',
       () async {
     downgradeToV1(createdAt: DateTime.utc(2025, 3, 14));
 
@@ -256,7 +262,7 @@ void main() {
         )
         .get();
 
-    expect(version.data.values.first, 8);
+    expect(version.data.values.first, 9);
     expect(mockup, isEmpty);
     expect(await db.select(db.remoteCache).get(), isEmpty);
     expect(await db.select(db.downloadedScenarios).get(), isEmpty);
@@ -372,5 +378,27 @@ void main() {
     // tout le monde ne perd rien, et la fiche reste en attente d'envoi.
     expect(character.revision, 0);
     expect(character.needsSync, isTrue);
+  });
+
+  test('garde le plateau d’une installation en v8, sans plateaux multiples',
+      () async {
+    final before = raw.sqlite3.open(dbPath);
+    dropBoardSets(before);
+    before.execute('PRAGMA user_version = 8');
+    before.execute(
+      'INSERT INTO session_boards (session_id, account_id, tokens, notes, '
+      'map_id, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+      ['session-1', 'account-1', '[{"id":"a"}]', 'Le phare', 'cave', 0],
+    );
+    before.close();
+
+    final db = AppDatabase.forTesting(NativeDatabase(File(dbPath)));
+    addTearDown(db.close);
+
+    final row = (await db.select(db.sessionBoards).get()).single;
+    expect(row.tokens, '[{"id":"a"}]');
+    expect(row.mapId, 'cave');
+    // Nul : l'ecran en fera le plateau principal a la premiere ouverture.
+    expect(row.boards, isNull);
   });
 }

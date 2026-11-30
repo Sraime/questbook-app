@@ -169,6 +169,11 @@ class SessionBoards extends Table {
   /// catalogue décide alors du défaut, et renommer une carte ne laisse pas
   /// une session devant un plateau vide.
   TextColumn get mapId => text().nullable()();
+
+  /// Tous les plateaux de la suite, encodes par `BoardSet.encode`. Nul tant
+  /// que le MJ n'a connu qu'un plateau : `tokens` et `mapId` le portent alors,
+  /// et l'ecran les convertit a la premiere ouverture.
+  TextColumn get boards => text().nullable()();
   DateTimeColumn get updatedAt => dateTime()();
 
   @override
@@ -194,7 +199,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -238,6 +243,11 @@ class AppDatabase extends _$AppDatabase {
             // Toutes les fiches repartent de zéro : le compteur ne vaut que
             // comparé à lui-même, et rien n'est en vol pendant une migration.
             await m.addColumn(characters, characters.revision);
+          }
+          // Meme precaution que pour `mapId` : une table creee plus haut a
+          // deja la colonne.
+          if (from >= 6 && from < 9) {
+            await m.addColumn(sessionBoards, sessionBoards.boards);
           }
         },
       );

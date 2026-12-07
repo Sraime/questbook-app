@@ -46,22 +46,45 @@ class AuthGate extends ConsumerWidget {
 
     return ref.watch(authControllerProvider).when(
           data: (user) => switch (user) {
-            null => const LoginScreen(),
+            null => const GateScreen(child: LoginScreen()),
             // Barred at every launch, not only at sign-up: accounts that
             // predate the terms meet this screen on their next start, since
             // nobody consented on their behalf.
-            final account when !account.hasAcceptedTerms => const TermsScreen(),
+            final account when !account.hasAcceptedTerms =>
+              const GateScreen(child: TermsScreen()),
             // Après l'accord, et pas avant : le pseudo est ce que les autres
             // tables liront, et l'écran d'accord vient de le dire.
             final account when account.needsDisplayName =>
-              const ChooseNameScreen(),
+              const GateScreen(child: ChooseNameScreen()),
             _ => InvitationLinkHandler(child: child),
           },
           loading: () => const SplashScreen(),
           // Restoring a session never fails for want of a network — the cached
           // profile answers for it — so an error here really is no session.
-          error: (error, stack) => const LoginScreen(),
+          error: (error, stack) => const GateScreen(child: LoginScreen()),
         );
+  }
+}
+
+/// Un écran de la porte, monté à la place du routeur : il n'a donc au-dessus
+/// de lui ni Navigator ni Overlay, et un champ de texte a besoin du second
+/// pour sa sélection — sans lui, chaque frappe lève « No Overlay widget
+/// found ». Ce Navigator d'une seule page les lui rend, dialogues compris.
+///
+/// Clé par écran : passer de la connexion à l'accord aux textes remplace le
+/// Navigator au lieu d'animer une transition entre deux pages.
+class GateScreen extends StatelessWidget {
+  const GateScreen({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Navigator(
+      key: ValueKey(child.runtimeType),
+      pages: [MaterialPage<void>(child: child)],
+      onDidRemovePage: (_) {},
+    );
   }
 }
 

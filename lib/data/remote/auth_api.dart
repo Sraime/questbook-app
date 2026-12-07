@@ -41,6 +41,20 @@ class AuthApi {
     );
   }
 
+  /// Un compte de démonstration, créé par un administrateur pour les
+  /// relecteurs des stores. Rien ne s'y inscrit : un identifiant inconnu est
+  /// refusé comme un mauvais mot de passe.
+  Future<AuthSession> signInWithDemo(String login, String password) {
+    return _client.send(
+      authenticated: false,
+      (dio) => dio.post<dynamic>(
+        '/auth/demo',
+        data: {'login': login, 'password': password},
+      ),
+      parse: _sessionFrom,
+    );
+  }
+
   Future<AuthUser> me() {
     return _client.send(
       (dio) => dio.get<dynamic>('/auth/me'),

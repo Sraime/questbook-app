@@ -23,6 +23,8 @@ class QBInput extends StatelessWidget {
     this.maxLines = 1,
     this.textCapitalization = TextCapitalization.none,
     this.autocorrect = true,
+    this.obscureText = false,
+    this.autofillHints,
     this.onSubmitted,
   });
 
@@ -46,6 +48,10 @@ class QBInput extends StatelessWidget {
   /// Off for what is copied rather than written, like a code: the keyboard
   /// would otherwise "fix" it into a word.
   final bool autocorrect;
+
+  /// Pour un mot de passe : la frappe se masque, et le clavier ne retient rien.
+  final bool obscureText;
+  final Iterable<String>? autofillHints;
   final ValueChanged<String>? onSubmitted;
 
   @override
@@ -77,8 +83,10 @@ class QBInput extends StatelessWidget {
           readOnly: readOnly,
           maxLines: maxLines,
           textCapitalization: textCapitalization,
-          autocorrect: autocorrect,
-          enableSuggestions: autocorrect,
+          autocorrect: autocorrect && !obscureText,
+          enableSuggestions: autocorrect && !obscureText,
+          obscureText: obscureText,
+          autofillHints: autofillHints,
           onSubmitted: onSubmitted,
           style: QBType.body().copyWith(
             fontSize: QBType.base,

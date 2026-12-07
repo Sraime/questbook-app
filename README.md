@@ -477,6 +477,30 @@ les trois configurations de la cible Runner) **et** la capability
 elle, la signature échoue ; le profil de provisioning, lui, n'a rien à faire à
 la main puisque `fastlane` le régénère à chaque build.
 
+### Le compte de démonstration
+
+Sous les boutons, un lien discret : « Compte de démonstration ». Il remplace
+les boutons de la carte par un identifiant et un mot de passe, pour les
+relecteurs des stores — Google bloque la connexion à un compte Google depuis un
+lieu inhabituel, et c'est d'où ses relecteurs testent. Un joueur n'a rien à y
+faire : **aucun compte ne s'y crée**, ils sont ouverts sur le serveur par un
+administrateur (voir le README de `questbook-back`, « Comptes de
+démonstration »). La suite est celle de tout nouveau compte : textes, pseudo,
+puis l'app.
+
+Le formulaire vit **dans la carte, pas dans un dialogue**. L'écran de connexion
+est monté par `AuthGate` à la place du routeur, sans Navigator au-dessus de
+lui : un dialogue ne s'y ouvre pas, et un champ de texte n'y trouve pas
+l'`Overlay` dont sa sélection a besoin. `GateScreen` donne à chaque écran de la
+porte — connexion, textes, pseudo — un Navigator d'une seule page pour cette
+raison. Les tests qui montent ces écrans par `home:` ne le voient pas, puisque
+`MaterialApp` y fournit le sien : `demo_sign_in_test.dart` les monte par
+`builder:`, comme l'app.
+
+Pour la même raison, **se connecter ne passe plus par un état de chargement**
+dans `AuthController` : `AuthGate` y montrait l'écran d'attente, et un échec
+ramenait un écran de connexion neuf — sans le message, ni ce qui était saisi.
+
 ### Supprimer son compte
 
 Tout en bas de `/profil`, dans une carte à part. Le dialogue de confirmation

@@ -125,11 +125,17 @@ class AuthController extends AsyncNotifier<AuthUser?> {
   Future<String?> signInWithApple() =>
       _signIn((repository) => repository.signInWithApple());
 
+  /// Les comptes de démonstration, pour les relecteurs des stores.
+  Future<String?> signInWithDemo(String login, String password) => _signIn(
+        (repository) => repository.signInWithDemo(login, password),
+      );
+
   Future<String?> _signIn(
     Future<AuthUser> Function(AuthRepository repository) attempt,
   ) async {
-    state = const AsyncValue.loading();
-
+    // Pas d'etat de chargement : `AuthGate` remplacerait l'ecran de connexion
+    // par l'ecran d'attente, et un echec ramenerait un ecran neuf — sans son
+    // message, ni ce qui etait saisi. L'ecran affiche sa propre attente.
     try {
       final user = await attempt(ref.read(authRepositoryProvider));
       state = AsyncValue.data(user);

@@ -22,6 +22,10 @@ class _FailingAuthRepository implements AuthRepository {
   Future<AuthUser> signInWithApple() async => throw failure;
 
   @override
+  Future<AuthUser> signInWithDemo(String login, String password) async =>
+      throw failure;
+
+  @override
   Future<AuthUser?> restoreSession() async => null;
 
   @override
@@ -91,6 +95,31 @@ void main() {
       apple: true,
     );
     expect(cancelled, isNull);
+  });
+
+  test('signing in never passes through a loading state', () async {
+    // `AuthGate` montrerait l'ecran d'attente a la place de l'ecran de
+    // connexion, qui reviendrait neuf : sans le message d'echec, et sans ce
+    // que le joueur avait saisi.
+    final container = ProviderContainer(overrides: [
+      authRepositoryProvider.overrideWithValue(
+        _FailingAuthRepository(
+          const AuthFailure('Identifiant ou mot de passe incorrect.'),
+        ),
+      ),
+    ]);
+    addTearDown(container.dispose);
+    await container.read(authControllerProvider.future);
+
+    final states = <AsyncValue<AuthUser?>>[];
+    container.listen(authControllerProvider, (_, next) => states.add(next));
+
+    final message = await container
+        .read(authControllerProvider.notifier)
+        .signInWithDemo('questbook-demo', 'mauvais');
+
+    expect(message, 'Identifiant ou mot de passe incorrect.');
+    expect(states.where((state) => state.isLoading), isEmpty);
   });
 
   test('the session is left signed out after a failure', () async {

@@ -44,6 +44,10 @@ class _FakeAuthRepository implements AuthRepository {
   Future<AuthUser> signInWithApple() async => account;
 
   @override
+  Future<AuthUser> signInWithDemo(String login, String password) async =>
+      account;
+
+  @override
   Future<AuthUser> rename(String displayName) async => account;
 
   @override

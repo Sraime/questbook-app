@@ -149,6 +149,23 @@ class AuthRepository {
     }
   }
 
+  /// La porte des relecteurs des stores, que Google empêche de se connecter à
+  /// un compte Google depuis leurs locaux.
+  Future<AuthUser> signInWithDemo(String login, String password) async {
+    try {
+      final session = await _api.signInWithDemo(login, password);
+      await _client.setTokens(session.tokens);
+      await _store.writeUser(session.user);
+      return session.user;
+    } on ApiException catch (error) {
+      throw AuthFailure(
+        error.statusCode == 429
+            ? 'Trop de tentatives. Réessaie dans quelques minutes.'
+            : error.message,
+      );
+    }
+  }
+
   /// Le profil en cache suit aussitôt : c'est lui qu'un démarrage hors ligne
   /// relit, et il montrerait sinon l'ancien pseudo jusqu'à la prochaine
   /// connexion réussie.

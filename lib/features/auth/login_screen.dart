@@ -7,6 +7,7 @@ import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import '../../app/remote_providers.dart';
 import '../../design_system/components/qb_button.dart';
 import '../../design_system/components/qb_card.dart';
+import '../../design_system/components/qb_input.dart';
 import '../../design_system/components/qb_page_background.dart';
 import '../../design_system/tokens/colors.dart';
 import '../../design_system/tokens/spacing.dart';
@@ -35,6 +36,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   Future<void> _signInWithApple() => _attempt(
         () => ref.read(authControllerProvider.notifier).signInWithApple(),
+      );
+
+  /// Le formulaire du compte de démonstration remplace les boutons dans la
+  /// carte, plutôt que de s'ouvrir en dialogue : cet écran est monté par
+  /// `AuthGate` à la place du routeur, sans Navigator au-dessus de lui.
+  bool _demo = false;
+
+  Future<void> _signInWithDemo(String login, String password) => _attempt(
+        () => ref
+            .read(authControllerProvider.notifier)
+            .signInWithDemo(login, password),
       );
 
   Future<void> _attempt(Future<String?> Function() signIn) async {
@@ -108,7 +120,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       ),
                     ),
                     const SizedBox(height: 24),
-                    if (_busy)
+                    // Le formulaire reste monte pendant l'attente : un refus
+                    // doit laisser l'identifiant saisi, et le gestionnaire de
+                    // mots de passe ne propose d'enregistrer que ce qui a
+                    // ouvert une session, quand l'ecran s'en va.
+                    if (_demo)
+                      _DemoForm(
+                        busy: _busy,
+                        onSubmit: _signInWithDemo,
+                        onCancel: () => setState(() {
+                          _demo = false;
+                          _error = null;
+                        }),
+                      )
+                    else if (_busy)
                       const Padding(
                         padding: EdgeInsets.symmetric(vertical: 12),
                         child: Center(child: CircularProgressIndicator()),
@@ -143,6 +168,31 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           onPressed: _signInWithApple,
                         ),
                       ],
+                      // Pour les relecteurs des stores, que Google empeche de
+                      // se connecter depuis leurs locaux. Volontairement
+                      // discret : un joueur n'a rien a y faire, et aucun
+                      // compte ne s'y cree.
+                      const SizedBox(height: QBSpace.s2),
+                      Center(
+                        child: TextButton(
+                          onPressed: () => setState(() {
+                            _demo = true;
+                            _error = null;
+                          }),
+                          style: TextButton.styleFrom(
+                            foregroundColor: QBColors.textMuted,
+                          ),
+                          child: Text(
+                            'Compte de démonstration',
+                            style: QBType.body().copyWith(
+                              fontSize: QBType.xs,
+                              color: QBColors.textMuted,
+                              decoration: TextDecoration.underline,
+                              decorationColor: QBColors.textMuted,
+                            ),
+                          ),
+                        ),
+                      ),
                     ],
                     if (_error case final message?) ...[
                       const SizedBox(height: QBSpace.s3),
@@ -171,6 +221,104 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// L'identifiant et le mot de passe d'un compte de démonstration, à la place
+/// des boutons de connexion.
+class _DemoForm extends StatefulWidget {
+  const _DemoForm({
+    required this.busy,
+    required this.onSubmit,
+    required this.onCancel,
+  });
+
+  final bool busy;
+  final void Function(String login, String password) onSubmit;
+  final VoidCallback onCancel;
+
+  @override
+  State<_DemoForm> createState() => _DemoFormState();
+}
+
+class _DemoFormState extends State<_DemoForm> {
+  final _login = TextEditingController();
+  final _password = TextEditingController();
+
+  @override
+  void dispose() {
+    _login.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final login = _login.text.trim();
+    final password = _password.text;
+    if (widget.busy || login.isEmpty || password.isEmpty) return;
+    widget.onSubmit(login, password);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AutofillGroup(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Réservé aux comptes fournis par l’équipe Questbook. Pour jouer, '
+            'connecte-toi avec Google ou Apple.',
+            textAlign: TextAlign.center,
+            style: QBType.body().copyWith(
+              fontSize: QBType.xs,
+              color: QBColors.textMuted,
+            ),
+          ),
+          const SizedBox(height: QBSpace.s4),
+          QBInput(
+            label: 'Identifiant',
+            controller: _login,
+            autocorrect: false,
+            autofillHints: const [AutofillHints.username],
+            textInputAction: TextInputAction.next,
+          ),
+          const SizedBox(height: QBSpace.s3),
+          QBInput(
+            label: 'Mot de passe',
+            controller: _password,
+            obscureText: true,
+            autofillHints: const [AutofillHints.password],
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _submit(),
+          ),
+          const SizedBox(height: QBSpace.s5),
+          if (widget.busy)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 12),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else
+            QBButton(label: 'Se connecter', expand: true, onPressed: _submit),
+          const SizedBox(height: QBSpace.s2),
+          Center(
+            child: TextButton(
+              onPressed: widget.busy ? null : widget.onCancel,
+              style: TextButton.styleFrom(foregroundColor: QBColors.textMuted),
+              child: Text(
+                'Retour',
+                style: QBType.body().copyWith(
+                  fontSize: QBType.xs,
+                  color: QBColors.textMuted,
+                  decoration: TextDecoration.underline,
+                  decorationColor: QBColors.textMuted,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

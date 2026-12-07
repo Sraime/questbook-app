@@ -1953,6 +1953,16 @@ ne l'apprend qu'à la signature, au moment de publier. C'est ce qui est arrivé
 à la `1.31.0+47` avec Sign in with Apple, la distribution testeurs passant
 sans broncher pendant que la publication échouait.
 
+**Une relance peut viser un seul store** : `gh workflow run store-publish.yml
+--ref main -f cible=android` (ou `ios`). Relancer les deux renverrait à
+TestFlight un build qu'il a déjà reçu, et il le refuse sur le numéro de build.
+
+**Le dépôt Play n'est jamais envoyé en review par la CI**
+(`changesNotSentForReview: true`) : c'est un geste de la console. Google
+refusait ce paramètre avant la première review de l'app, et l'exige depuis —
+la `1.49.0+74` a échoué sans lui. Le commentaire du workflow dit quoi faire si
+la première erreur revenait.
+
 #### Secrets supplémentaires
 
 En plus des 8 secrets de la distribution testeurs :

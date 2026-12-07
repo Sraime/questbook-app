@@ -8,6 +8,14 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      # Une relance ne vise souvent qu'un store : renvoyer a TestFlight un
+      # build qu'il a deja recu echoue sur le numero de build.
+      cible:
+        description: Store a publier
+        type: choice
+        options: [tous, android, ios]
+        default: tous
 
 env:
   QUESTBOOK_API_URL: "https://questbook.nextuscorp.com"
@@ -45,6 +53,7 @@ jobs:
   android:
     name: Play Console (piste interne)
     needs: version
+    if: inputs.cible != 'ios'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -105,13 +114,14 @@ jobs:
             exit 1
           fi
 
-      # Pas de `changesNotSentForReview` : tant qu'une app n'a jamais passe de
-      # review, Google impose l'envoi automatique et refuse le parametre —
-      # « Changes are sent for review automatically. » L'edition n'est alors
-      # pas validee, et l'AAB deja monte reste dans le vide.
-      # C'est `status: draft` qui garde la main de toute facon : une version
-      # brouillon ne part ni en review ni chez les testeurs internes tant que
-      # personne ne l'a promue dans la console.
+      # `changesNotSentForReview` a change de sens avec la vie de l'app.
+      # Avant sa premiere review, Google refusait le parametre — « Changes are
+      # sent for review automatically. » Depuis, il l'exige : la 1.49.0+74 a
+      # echoue sur « Changes cannot be sent for review automatically ». Si la
+      # premiere erreur revient (app recreee, compte change), retirer la ligne.
+      # L'envoi en review se fait donc depuis la console, et `status: draft`
+      # garde la version hors de chez les testeurs internes tant que personne
+      # ne l'a promue.
       - name: Upload to Play Console internal track
         uses: r0adkll/upload-google-play@v1
         with:
@@ -120,6 +130,7 @@ jobs:
           releaseFiles: build/app/outputs/bundle/release/app-release.aab
           track: internal
           status: draft
+          changesNotSentForReview: true
 
       - name: Clean up signing secrets from runner
         if: always()
@@ -128,6 +139,7 @@ jobs:
   ios:
     name: TestFlight
     needs: version
+    if: inputs.cible != 'android'
     runs-on: macos-latest
     steps:
       - name: Checkout
